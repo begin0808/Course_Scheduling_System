@@ -2,6 +2,9 @@
 
 ## 安裝與啟動
 
+**Q:安裝 Docker Desktop 時出現「Installation failed. One prerequisite is not fulfilled」、要求 "Virtual Machine Platform"。**
+安裝時選到了「只裝給目前使用者」,沒有管理員權限開不了 Windows 的「虛擬機器平台」。在安裝檔上按右鍵 →「以系統管理員身分執行」,選 **All-users installation**,裝完重新開機;或用系統管理員身分開 PowerShell 執行 `wsl --install`,重新開機後再裝一次。還是不行時,檢查工作管理員的「虛擬化」是否已啟用,以及電腦是否有還原卡,見[安裝指南](install.md#安裝失敗requires-the-virtual-machine-platform-windows-feature)。
+
 **Q:`docker compose up -d` 後開網頁看到「502」或「無法連線」。**
 容器可能還在啟動(尤其首次要跑資料庫遷移)。等 20–30 秒再試,並看狀態:
 

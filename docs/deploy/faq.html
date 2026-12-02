@@ -183,6 +183,8 @@
         <div class="src">原始檔 <code>docs/deploy/faq.md</code> · <a href="https://github.com/begin0808/Course_Scheduling_System/blob/main/docs/deploy/faq.md">在 GitHub 上檢視</a></div>
       </header>
       <h2 id="安裝與啟動">安裝與啟動</h2>
+      <p><strong>Q:安裝 Docker Desktop 時出現「Installation failed. One prerequisite is not fulfilled」、要求 "Virtual Machine Platform"。</strong>
+      安裝時選到了「只裝給目前使用者」,沒有管理員權限開不了 Windows 的「虛擬機器平台」。在安裝檔上按右鍵 →「以系統管理員身分執行」,選 <strong>All-users installation</strong>,裝完重新開機;或用系統管理員身分開 PowerShell 執行 <code>wsl --install</code>,重新開機後再裝一次。還是不行時,檢查工作管理員的「虛擬化」是否已啟用,以及電腦是否有還原卡,見<a href="install.html#安裝失敗requires-the-virtual-machine-platform-windows-feature">安裝指南</a>。</p>
       <p><strong>Q:<code>docker compose up -d</code> 後開網頁看到「502」或「無法連線」。</strong>
       容器可能還在啟動(尤其首次要跑資料庫遷移)。等 20–30 秒再試,並看狀態:</p>
       <pre><code class="language-bash">docker compose ps          # 看是否都 healthy

@@ -112,10 +112,25 @@ winget install Docker.DockerDesktop
 
 接著:
 
-1. 安裝時若提示啟用 WSL 2,照著開啟即可。
-2. **裝完請重新開機**(WSL 2 需要)。
-3. 開啟 Docker Desktop,等左下角變綠燈(Engine running)。
-4. 開「終端機 / PowerShell」,執行 `docker --version` 有版本號即成功。
+1. 在安裝檔上按右鍵 →「**以系統管理員身分執行**」;安裝程式問安裝方式時,選 **All-users installation**(所有使用者)。
+2. 安裝時若提示啟用 WSL 2,照著開啟即可。
+3. **裝完請重新開機**(WSL 2 需要)。
+4. 開啟 Docker Desktop,等左下角變綠燈(Engine running)。
+5. 開「終端機 / PowerShell」,執行 `docker --version` 有版本號即成功。
+
+Windows 家用版也可以安裝。這幾步都需要電腦的**管理員權限**;學校電腦的管理員密碼若在資訊組,請資訊組協助輸入。
+
+#### 安裝失敗:「requires the "Virtual Machine Platform" Windows feature」
+
+新版 Docker Desktop 可以只裝給目前的使用者(per-user installation)。這種裝法沒有管理員權限,開不了 Windows 的「**虛擬機器平台**」功能,就會出現這個訊息。擇一處理:
+
+- **做法 A(最簡單)**:按 Close 關掉,在安裝檔上按右鍵 →「以系統管理員身分執行」,這次選 **All-users installation**,裝完重新開機。
+- **做法 B**:開始功能表搜尋「PowerShell」→ 右鍵 →「以系統管理員身分執行」,輸入 `wsl --install` 並等它跑完,**重新開機**後再執行一次安裝檔。
+
+照做之後還是不行,再檢查兩件事:
+
+1. **虛擬化有沒有開**:開「工作管理員」→「效能」→「CPU」,右下角要寫「**虛擬化:已啟用**」。寫「已停用」的話,要進 BIOS 開啟 Intel VT-x(或 AMD 的 SVM),通常請資訊組協助。
+2. **電腦有沒有還原卡(硬碟保護)**:有些學校電腦一重新開機就會還原,剛開好的功能又不見了,所以每次都卡在這一步。請資訊組先關閉保護,或改成不還原;架設系統的主機本來也不能裝還原卡,否則資料會在重新開機後消失。
 
 ### Linux(Ubuntu / Debian,校內伺服器常見)
 
