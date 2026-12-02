@@ -10,6 +10,7 @@ const props = withDefaults(defineProps<{
   dragging?: DragData | null // 父層告知目前拖曳中的內容(供 check feedback)
   feedback?: DropFeedback | null // 父層回填的可放/衝突判定
   dayLabels?: Record<number, string> | null // 表頭改寫成日期(某一週實際課表,v1.4.15)
+  compact?: boolean // 精簡:欄寬、格高縮小,排課工作台的年級檢視兩班並排用(v1.7.3)
 }>(), {
   entries: () => [],
   numWeekdays: undefined,
@@ -17,6 +18,7 @@ const props = withDefaults(defineProps<{
   dragging: null,
   feedback: null,
   dayLabels: null,
+  compact: false,
 })
 
 const emit = defineEmits<{
@@ -177,8 +179,13 @@ function onCellDrop(w: number, p: number, ev: DragEvent) {
 </script>
 
 <template>
-  <div class="tg-wrap">
-    <div class="tg-grid" :style="{ gridTemplateColumns: `92px repeat(${weekdays.length}, minmax(88px, 1fr))` }">
+  <div class="tg-wrap" :class="{ 'tg-compact': compact }">
+    <div
+      class="tg-grid"
+      :style="{ gridTemplateColumns: compact
+        ? `56px repeat(${weekdays.length}, minmax(64px, 1fr))`
+        : `92px repeat(${weekdays.length}, minmax(88px, 1fr))` }"
+    >
       <div class="tg-corner" :style="{ gridColumn: '1', gridRow: '1' }" />
       <div
         v-for="w in weekdays" :key="`h${w}`" class="tg-head"
@@ -299,6 +306,22 @@ function onCellDrop(w: number, p: number, ev: DragEvent) {
 .tg-card.is-change-pending { background: rgba(192, 88, 0, 0.10); border-color: rgba(192, 88, 0, 0.6); }
 .tg-card.is-change-pending .tg-subject, .tg-card.is-change-pending .tg-teacher { text-decoration: line-through; }
 .tg-card.is-change-pending .tg-note { color: #c05800; }
+/* 精簡模式欄寬固定在卡片寬度內:衝堂原因等長字自動換行,不把整張課表撐寬 */
+.tg-compact .tg-grid { gap: 3px; min-width: 0; }
+.tg-compact .tg-reason {
+  padding-top: 2px; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.tg-compact .tg-cell { min-height: 44px; }
+.tg-compact .tg-head { padding: 4px 2px; font-size: 13px; }
+.tg-compact .tg-period { padding: 2px 4px; }
+.tg-compact .tg-period-name { font-size: 12px; }
+.tg-compact .tg-period-time { display: none; }
+.tg-compact .tg-card { padding: 2px 4px; }
+.tg-compact .tg-subject { font-size: 12px; }
+.tg-compact .tg-teacher { font-size: 11px; }
+.tg-compact .tg-room, .tg-compact .tg-reason { font-size: 11px; }
+.tg-compact .tg-subject, .tg-compact .tg-teacher { overflow-wrap: anywhere; }
 .tg-week-tag {
   font-size: 11px; font-weight: 700; border-radius: 3px; padding: 0 3px;
   background: rgba(24, 160, 88, 0.22);

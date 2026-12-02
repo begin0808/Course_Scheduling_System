@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {
-  NAlert, NButton, NCard, NEmpty, NRadioButton, NRadioGroup, NSelect, NSpace, NTag, NText,
+  NAlert, NButton, NCard, NEmpty, NInput, NRadioButton, NRadioGroup, NSelect, NSpace, NTag, NText,
   useMessage,
 } from 'naive-ui'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
@@ -18,7 +18,12 @@ import {
   checkConflict, conflictText, createTimetable, deleteEntry, getClassPeriodTable, getTimetable,
   listTimetables, lockEntry, moveEntry, placeEntry,
 } from '@/api/timetables'
-import type { Timetable, TimetableBrief } from '@/api/timetables'
+import type { ScheduleEntry, Timetable, TimetableBrief } from '@/api/timetables'
+import {
+  belongsTo, classesInGrade, gradesOf, matchTray, periodTableOf, trayClasses, trayItemsFor,
+  trayTeachers, trayTitle,
+} from './workbenchTray'
+import type { TrayItem } from './workbenchTray'
 
 const message = useMessage()
 
@@ -29,6 +34,7 @@ const ttId = ref<number | null>(null)
 const tt = ref<Timetable | null>(null)
 
 const assignments = ref<Assignment[]>([])
+const assignmentById = computed(() => new Map(assignments.value.map((a) => [a.id, a])))
 const classes = ref<ClassUnit[]>([])
 const teachers = ref<Teacher[]>([])
 const rooms = ref<Room[]>([])
@@ -41,6 +47,11 @@ const view = ref<'class' | 'teacher' | 'room'>('class')
 const classId = ref<number | null>(null)
 const teacherId = ref<number | null>(null)
 const roomId = ref<number | null>(null)
+// 班級視角:單班,或同一年級各班並排(國小說的「學年」,v1.7.3)
+const classMode = ref<'single' | 'grade'>('single')
+const grade = ref<number | null>(null)
+const traySearch = ref('')
+const gradeMode = computed(() => view.value === 'class' && classMode.value === 'grade')
 
 const semesterOptions = computed(() => semesters.value.map((s) => ({ label: s.label, value: s.id })))
 const draftOptions = computed(() => drafts.value.map((d) => ({ label: d.name, value: d.id })))
@@ -48,6 +59,8 @@ const classOptions = computed(() =>
   classes.value.map((c) => ({ label: `${c.grade}年${c.name}`, value: c.id })))
 const teacherOptions = computed(() => teachers.value.map((t) => ({ label: t.name, value: t.id })))
 const roomOptions = computed(() => rooms.value.map((r) => ({ label: r.name, value: r.id })))
+const gradeOptions = computed(() =>
+  gradesOf(classes.value).map((g) => ({ label: `${g} 年級`, value: g })))
 
 // 拖拉排課僅在班級視角進行;教師/場地視角為唯讀檢視(避免跨節次表的節次號對不齊)
 const readonly = computed(() => view.value !== 'class')
@@ -73,6 +86,7 @@ async function loadSemester(id: number) {
     ttId.value = drafts.value[0].id
   }
   classId.value = cs[0]?.id ?? null
+  grade.value = cs[0]?.grade ?? null
   teacherId.value = ts[0]?.id ?? null
   roomId.value = rs[0]?.id ?? null
   await refreshTimetable()
@@ -111,6 +125,17 @@ async function onClassChange(id: number) {
   classId.value = id
   await loadPeriods()
 }
+async function onClassModeChange(m: 'single' | 'grade') {
+  classMode.value = m
+  clearDrag()
+  // 年級選單預設帶目前這一班的年級;切回單班時課表照原本那一班
+  if (m === 'grade') grade.value = classes.value.find((c) => c.id === classId.value)?.grade ?? grade.value
+  else await loadPeriods()
+}
+function onGradeChange(g: number) {
+  grade.value = g
+  clearDrag()
+}
 async function onDraftChange(id: number) {
   ttId.value = id
   undoStack.value = []
@@ -131,8 +156,8 @@ const gridPeriods = computed<PeriodCell[]>(() => {
   return [...periods.value, ...extraRows(
     shownEntries.value, classes.value, allTables.value, defaultTable.value) as PeriodCell[]]
 })
-const visibleEntries = computed<GridEntry[]>(() => {
-  return shownEntries.value.map((e) => ({
+function toGridEntry(e: ScheduleEntry): GridEntry {
+  return {
     id: e.id, weekday: e.weekday, period_no: e.period_no, span: e.span, locked: e.locked,
     subject: e.subject,
     teacher: view.value === 'class' ? e.teachers.join('、') : e.classes.join('、'),
@@ -141,7 +166,24 @@ const visibleEntries = computed<GridEntry[]>(() => {
     note: view.value === 'class' ? undefined
       : crossTableNote(e, classes.value, allTables.value, defaultTable.value),
     week: weekTag(e.week_parity),
-  }))
+  }
+}
+const visibleEntries = computed<GridEntry[]>(() => shownEntries.value.map(toGridEntry))
+
+// ── 年級檢視:同一年級各班的課表並排 ──
+interface Board { c: ClassUnit; periods: PeriodCell[]; numWeekdays: number; entries: GridEntry[] }
+const gradeClasses = computed(() => (gradeMode.value ? classesInGrade(classes.value, grade.value) : []))
+const boards = computed<Board[]>(() => {
+  const all = tt.value?.entries ?? []
+  return gradeClasses.value.map((c) => {
+    const table = periodTableOf(c, allTables.value, defaultTable.value)
+    return {
+      c,
+      periods: (table?.periods ?? []) as PeriodCell[],
+      numWeekdays: table?.num_weekdays ?? 5,
+      entries: all.filter((e) => e.class_ids.includes(c.id)).map(toGridEntry),
+    }
+  })
 })
 
 function weekTag(p?: 'odd' | 'even' | null): '單' | '雙' | undefined {
@@ -156,41 +198,22 @@ const placedByAssignment = computed(() => {
   }
   return m
 })
-// pair:單雙週組的另一週那筆。兩筆一起排進同一格,清單上合成一張卡片(v1.3.0)
-interface TrayItem { a: Assignment; remaining: number; span: number; pair?: Assignment }
 const trayItems = computed<TrayItem[]>(() => {
-  if (view.value !== 'class' || !classId.value) return []
-  const mine = assignments.value
-    .filter((a) => a.scheduling_unit.classes.some((c) => c.id === classId.value))
-  const items: TrayItem[] = []
-  for (const a of mine) {
-    if (a.week_parity === 'even' && mine.some(
-      (o) => o.scheduling_unit.id === a.scheduling_unit.id && o.week_parity === 'odd')) continue
-    const remaining = a.periods_per_week - (placedByAssignment.value.get(a.id) ?? 0)
-    const b = a.block_rules[0]
-    const span = b && remaining >= b.block_size ? b.block_size : 1
-    const pair = a.week_parity === 'odd'
-      ? mine.find((o) => o.scheduling_unit.id === a.scheduling_unit.id && o.week_parity === 'even')
-      : undefined
-    items.push({ a, remaining, span, pair })
-  }
-  return items.filter((x) => x.remaining > 0)
+  if (view.value !== 'class') return []
+  const ids = gradeMode.value ? gradeClasses.value.map((c) => c.id) : classId.value ? [classId.value] : []
+  return trayItemsFor(assignments.value, ids, placedByAssignment.value)
 })
-function trayTitle(item: TrayItem): string {
-  if (item.a.week_parity && item.pair) return `單 ${item.a.subject.name}/雙 ${item.pair.subject.name}`
-  if (item.a.week_parity) return `${item.a.week_parity === 'odd' ? '單' : '雙'} ${item.a.subject.name}`
-  return item.a.subject.name
-}
-function trayTeachers(item: TrayItem): string {
-  const names = (a: Assignment) => a.teachers.map((t) => t.name).join('、')
-  return item.pair ? `${names(item.a)}/${names(item.pair)}` : names(item.a)
-}
+// 年級模式課務多,可以打字找老師、科目或班級;剩餘節數仍算全部
+const shownTray = computed(() =>
+  gradeMode.value ? trayItems.value.filter((x) => matchTray(x, traySearch.value)) : trayItems.value)
 const totalRemaining = computed(() => trayItems.value.reduce((n, x) => n + x.remaining, 0))
 
 // ── 拖拉與衝突檢查 ──
 interface WbDrag extends DragData { assignmentId: number; span: number }
+// 年級模式有好幾張課表,回饋要記是哪一班那張(單班模式不設 classId)
+interface WbFeedback extends DropFeedback { classId?: number }
 const dragging = ref<WbDrag | null>(null)
-const feedback = ref<DropFeedback | null>(null)
+const feedback = ref<WbFeedback | null>(null)
 let lastKey = ''
 let checkToken = 0
 
@@ -212,12 +235,35 @@ function onGridDragStart(data: DragData) {
   dragging.value = { source: 'grid', entryId: e.id, assignmentId: e.course_assignment_id, span: e.span }
 }
 
-async function onCheck(p: { weekday: number; period_no: number }) {
+/** 年級模式:這堂課不是這一班的,不能排進這一班的課表(回傳要顯示的原因)。 */
+function wrongClass(d: WbDrag, boardClassId?: number): string | null {
+  if (boardClassId === undefined) return null
+  const a = assignmentById.value.get(d.assignmentId)
+  if (!a || belongsTo(a, boardClassId)) return null
+  return `這是 ${a.scheduling_unit.classes.map((c) => c.name).join('、')} 的課`
+}
+/** 拖曳中的課屬於哪些班(年級模式把那幾班的課表框起來)。 */
+const dragClassIds = computed(() => {
+  const d = dragging.value
+  const a = d ? assignmentById.value.get(d.assignmentId) : undefined
+  return new Set(a?.scheduling_unit.classes.map((c) => c.id) ?? [])
+})
+function feedbackFor(classId: number): WbFeedback | null {
+  return feedback.value?.classId === classId ? feedback.value : null
+}
+
+async function onCheck(p: { weekday: number; period_no: number }, boardClassId?: number) {
   const d = dragging.value
   if (!d || !ttId.value) return
-  const key = `${p.weekday}-${p.period_no}`
+  const key = `${boardClassId ?? ''}:${p.weekday}-${p.period_no}`
   if (key === lastKey) return // dragover 會連續觸發,同格只查一次
   lastKey = key
+  const wrong = wrongClass(d, boardClassId)
+  if (wrong) {
+    ++checkToken
+    feedback.value = { weekday: p.weekday, period_no: p.period_no, ok: false, reason: wrong, classId: boardClassId }
+    return
+  }
   const token = ++checkToken
   try {
     const res = await checkConflict(ttId.value, {
@@ -227,16 +273,18 @@ async function onCheck(p: { weekday: number; period_no: number }) {
     if (token !== checkToken) return // 丟棄過期回應
     feedback.value = {
       weekday: p.weekday, period_no: p.period_no,
-      ok: res.ok, reason: res.conflicts[0]?.message,
+      ok: res.ok, reason: res.conflicts[0]?.message, classId: boardClassId,
     }
   } catch { /* 檢查失敗不阻擋 UI */ }
 }
 
-async function onDrop(p: { weekday: number; period_no: number }) {
+async function onDrop(p: { weekday: number; period_no: number }, boardClassId?: number) {
   const d = dragging.value
   if (!d || !ttId.value) return
   const id = ttId.value
   clearDrag()
+  const wrong = wrongClass(d, boardClassId)
+  if (wrong) { message.warning(`${wrong},請排進那一班的課表`); return }
   try {
     if (d.source === 'tray') {
       const before = new Set((tt.value?.entries ?? []).map((e) => e.id))
@@ -382,8 +430,19 @@ function onKey(ev: KeyboardEvent) {
           <n-radio-button value="teacher" data-testid="wb-view-teacher">教師視角</n-radio-button>
           <n-radio-button value="room" data-testid="wb-view-room">場地視角</n-radio-button>
         </n-radio-group>
+        <n-radio-group
+          v-if="view === 'class'" size="small" :value="classMode"
+          @update:value="onClassModeChange"
+        >
+          <n-radio-button value="single" data-testid="wb-mode-single">單班</n-radio-button>
+          <n-radio-button value="grade" data-testid="wb-mode-grade">年級</n-radio-button>
+        </n-radio-group>
         <n-select
-          v-if="view === 'class'" :value="classId" data-testid="wb-class"
+          v-if="gradeMode" :value="grade" data-testid="wb-grade"
+          :options="gradeOptions" style="width: 120px" @update:value="onGradeChange"
+        />
+        <n-select
+          v-else-if="view === 'class'" :value="classId" data-testid="wb-class"
           :options="classOptions" style="width: 180px" filterable @update:value="onClassChange"
         />
         <n-select
@@ -395,10 +454,33 @@ function onKey(ev: KeyboardEvent) {
           :options="roomOptions" style="width: 180px" filterable
         />
         <n-tag v-if="readonly" size="small" type="warning">唯讀檢視(排課請切回班級視角)</n-tag>
+        <n-text v-if="gradeMode" depth="3" style="font-size: 12px">
+          同一年級各班並排;每一班的課只能排進自己的課表
+        </n-text>
       </n-space>
 
       <div class="wb-layout">
-        <n-card size="small" style="flex: 1; min-width: 0">
+        <div v-if="gradeMode" class="wb-boards" data-testid="wb-boards">
+          <n-empty v-if="boards.length === 0" description="這個年級沒有班級" />
+          <n-card
+            v-for="b in boards" :key="b.c.id" size="small" class="wb-board"
+            :class="{ 'is-target': dragging && dragClassIds.has(b.c.id), 'is-other': dragging && !dragClassIds.has(b.c.id) }"
+            :data-testid="`wb-board-${b.c.name}`"
+          >
+            <template #header>
+              <span class="wb-board-title">{{ b.c.grade }}年{{ b.c.name }}</span>
+            </template>
+            <n-empty v-if="b.periods.length === 0" description="此學期尚無節次表" />
+            <TimetableGrid
+              v-else compact
+              :periods="b.periods" :num-weekdays="b.numWeekdays" :entries="b.entries"
+              :dragging="dragging" :feedback="feedbackFor(b.c.id)"
+              @dragstart="onGridDragStart" @dragend="clearDrag"
+              @check="(p) => onCheck(p, b.c.id)" @drop="(p) => onDrop(p, b.c.id)" @select="onSelect"
+            />
+          </n-card>
+        </div>
+        <n-card v-else size="small" style="flex: 1; min-width: 0">
           <n-empty v-if="periods.length === 0" description="此學期尚無節次表" />
           <TimetableGrid
             v-else
@@ -423,12 +505,17 @@ function onKey(ev: KeyboardEvent) {
           </template>
           <!-- 清單自己捲動:課務多時整頁會被撐長,捲到底部拖卡片時左邊課表格已經捲出畫面,
                等於沒有可以放開的目標(#8)。清單限高自捲 + 整張卡片 sticky,兩邊永遠同時看得到。 -->
+          <n-input
+            v-if="gradeMode" v-model:value="traySearch" size="small" clearable
+            placeholder="搜尋老師、科目、班級" data-testid="wb-tray-search" style="margin-bottom: 8px"
+          />
           <n-space vertical size="small" class="tray-list" data-testid="wb-tray-list">
             <n-text v-if="trayItems.length === 0" depth="3" data-testid="wb-tray-empty">
-              本班課務已全部排入 🎉
+              {{ gradeMode ? '本年級課務已全部排入 🎉' : '本班課務已全部排入 🎉' }}
             </n-text>
+            <n-text v-else-if="shownTray.length === 0" depth="3">找不到符合的課務</n-text>
             <div
-              v-for="item in trayItems" :key="item.a.id"
+              v-for="item in shownTray" :key="item.a.id"
               class="tray-item" :data-testid="`wb-tray-${item.a.subject.name}`" draggable="true"
               @dragstart="onTrayDragStart(item, $event)" @dragend="clearDrag"
             >
@@ -438,7 +525,7 @@ function onKey(ev: KeyboardEvent) {
                 <n-tag v-if="item.span > 1" size="tiny" type="warning">{{ item.span }}連堂</n-tag>
               </div>
               <div class="tray-meta">
-                {{ trayTeachers(item) }} · 剩 {{ item.remaining }} 節
+                <template v-if="gradeMode">{{ trayClasses(item) }} · </template>{{ trayTeachers(item) }} · 剩 {{ item.remaining }} 節
               </div>
             </div>
             <n-text depth="3" style="font-size: 12px">
@@ -454,6 +541,15 @@ function onKey(ev: KeyboardEvent) {
 <style scoped>
 .wb-layout { display: flex; gap: 20px; align-items: flex-start; }
 .wb-tray { width: 260px; flex-shrink: 0; position: sticky; top: 8px; }
+/* 年級檢視:寬螢幕一排兩班,窄螢幕一排一班 */
+.wb-boards {
+  flex: 1; min-width: 0; display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+}
+.wb-board { min-width: 0; transition: opacity 0.15s; }
+.wb-board-title { font-weight: 600; }
+.wb-board.is-target { outline: 2px solid #0d7a43; outline-offset: -1px; }  /* 主色,見 src/theme.ts */
+.wb-board.is-other { opacity: 0.55; }
 .tray-list { max-height: calc(100vh - 230px); overflow-y: auto; padding-right: 6px; }
 .tray-item {
   border: 1px solid var(--n-border-color, #e2e2e2); border-radius: 6px; padding: 8px 10px;

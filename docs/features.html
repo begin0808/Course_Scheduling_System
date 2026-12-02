@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="排課與調代課系統 v1.7.2 的完整功能清單:基礎資料、配課、手動與自動排課、發布查詢、調代課、匯出、系統管理與部署,以及目前的限制與規劃中的功能。">
+<meta name="description" content="排課與調代課系統 v1.7.3 的完整功能清單:基礎資料、配課、手動與自動排課、發布查詢、調代課、匯出、系統管理與部署,以及目前的限制與規劃中的功能。">
 <title>功能總覽 · 排課與調代課系統</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>📋</text></svg>">
 <style>
@@ -90,7 +90,7 @@
 <header>
   <div class="eyebrow">FEATURE OVERVIEW</div>
   <h1>排課與調代課系統 · 功能總覽</h1>
-  <p class="lead">目前最新版 <b>v1.7.2</b>(2026-11-28)已經具備的全部功能,依「一個學期的工作流程」整理。每項功能的操作步驟請見<a href="index.html">教學組長操作手冊</a>;各版變更細節見 <a href="https://github.com/begin0808/Course_Scheduling_System/blob/main/CHANGELOG.md">CHANGELOG</a>。遇到問題或有建議,歡迎<a href="#feedback">加入 LINE 社群、寫信或到 GitHub Issues 回報</a>。</p>
+  <p class="lead">目前最新版 <b>v1.7.3</b>(2026-12-02)已經具備的全部功能,依「一個學期的工作流程」整理。每項功能的操作步驟請見<a href="index.html">教學組長操作手冊</a>;各版變更細節見 <a href="https://github.com/begin0808/Course_Scheduling_System/blob/main/CHANGELOG.md">CHANGELOG</a>。遇到問題或有建議,歡迎<a href="#feedback">加入 LINE 社群、寫信或到 GitHub Issues 回報</a>。</p>
   <div class="meta">
     <span class="chip">單校自架 · 資料不出校</span>
     <span class="chip">開源免費(AGPL-3.0)</span>
@@ -174,6 +174,7 @@
   <tr><td>拖拉排課</td><td>左側未排課務清單(附剩餘節數)拖進週課表;拖回清單即移除。清單很長時課表固定、清單自己捲動。</td><td class="ver">v1.0 / v1.2.6</td></tr>
   <tr><td>即時衝突檢查</td><td>可放顯示綠框、衝突顯示紅框並用人話說明原因(教師/班級/場地衝堂、教師不可排、非上課節次、每日上限…);跨節次表以實際時間判斷。</td><td class="ver">v1.0</td></tr>
   <tr><td>三視角同步</td><td>班級/教師/場地三種角度檢視同一份課表,彼此即時同步。</td><td class="ver">v1.0</td></tr>
+  <tr><td>年級檢視</td><td>班級視角切到「年級」,同一年級各班的課表並排(國小說的「學年」),直接拖曳排課;未排課務只列這個年級、可搜尋。每一班的課只能排進自己的課表,拖到別班會寫出是哪一班的課。</td><td class="ver">v1.7.3</td></tr>
   <tr><td>鎖定格位</td><td>鎖定後自動排課不會移動(第八節課後輔導、社團都靠這招)。</td><td class="ver">v1.0</td></tr>
   <tr><td>復原/重做、自動儲存</td><td>Ctrl+Z 復原;編輯過程自動存草稿。</td><td class="ver">v1.0</td></tr>
   <tr><td>跑班群組連動</td><td>群組內任一門課放入、移動、刪除、鎖定,整組一起動。</td><td class="ver">v1.0</td></tr>
@@ -280,7 +281,7 @@
   <div class="card"><b>HTTPS</b><span>設定網域即自動申請憑證(Caddy);未設定時為校內 HTTP。</span></div>
   <div class="card"><b>資料不出校</b><span>單校自架,不連任何雲端服務;唯一的對外連線是每天一次的版本查詢,可關閉。</span></div>
 </div>
-<div class="note good">每一版發布前都經過:後端 858 項、前端 89 項、端對端 67 項自動測試(對真實 Docker 全棧),合併與標籤兩輪 CI,以及用正式映像在全新環境的實測。</div>
+<div class="note good">每一版發布前都經過:後端 858 項、前端 97 項、端對端 68 項自動測試(對真實 Docker 全棧),合併與標籤兩輪 CI,以及用正式映像在全新環境的實測。</div>
 
 <h2 id="limits"><span class="no">14</span>目前的限制</h2>
 <p class="intro">已知、尚未處理的部分。多數有變通做法(見手冊 FAQ)。</p>
@@ -344,6 +345,7 @@
   <tr><td>v1.4.12</td><td class="ver">2026-11-06</td><td>調課可以從較早的週開始找(提早請假先補課);換不了的節次寫出原因;代導半天改以「次」計</td></tr>
   <tr><td>v1.4.13</td><td class="ver">2026-11-09</td><td>修正:跑班群組在班級課表(與匯出)只顯示其中一位老師</td></tr>
   <tr><td>v1.4.14</td><td class="ver">2026-11-10</td><td>全校教師週總表:老師為欄、日期 × 節次為列,標出這週的調代課(列印與 Excel,可一次 1~4 週)</td></tr>
+  <tr><td>v1.7.3</td><td class="ver">2026-12-02</td><td>排課工作台新增年級檢視:同一年級各班的課表並排,直接拖曳排課;未排課務只列這個年級,可搜尋老師、科目、班級</td></tr>
   <tr><td>v1.7.2</td><td class="ver">2026-11-28</td><td>批次匯入時打在範例列的第一筆資料不再被略過;跑班同一格的各組照配課頁的順序排列</td></tr>
   <tr><td>v1.7.1</td><td class="ver">2026-11-27</td><td>依數位發展部複掃結果再修補:寄信加密的寫法、列印初始密碼通知單改為不開新視窗、測試程式與開發工具不寫死密碼</td></tr>
   <tr><td>v1.7.0</td><td class="ver">2026-11-27</td><td>安全強化第三輪:容器一啟動就是一般使用者、系統套件釘版本、重設管理員密碼改為自己輸入;提供檢測用程式碼壓縮檔(v1.4.x 以前要先升 v1.6.1)</td></tr>
@@ -370,7 +372,7 @@
 </div>
 <div class="note good">回報問題時附上<b>系統版本</b>(選單底部)、<b>操作步驟</b>和<b>畫面截圖</b>,會更快找到原因;截圖請先遮住老師姓名等個人資料。</div>
 
-<footer>排課與調代課系統 · 功能總覽 · 對應 v1.7.2 · 開源免費(AGPL-3.0)· 單校自架<br>開發者:國立南大附中 李佳恩老師 · <a href="mailto:begin0808@gmail.com">begin0808@gmail.com</a></footer>
+<footer>排課與調代課系統 · 功能總覽 · 對應 v1.7.3 · 開源免費(AGPL-3.0)· 單校自架<br>開發者:國立南大附中 李佳恩老師 · <a href="mailto:begin0808@gmail.com">begin0808@gmail.com</a></footer>
 </div>
 </body>
 </html>
