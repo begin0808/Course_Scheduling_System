@@ -276,10 +276,23 @@
       <p>或到 <a href="https://docs.docker.com/desktop/install/windows-install/">Docker Desktop for Windows</a> 下載安裝檔。</p>
       <p>接著:</p>
       <ol>
+      <li>在安裝檔上按右鍵 →「<strong>以系統管理員身分執行</strong>」;安裝程式問安裝方式時,選 <strong>All-users installation</strong>(所有使用者)。</li>
       <li>安裝時若提示啟用 WSL 2,照著開啟即可。</li>
       <li><strong>裝完請重新開機</strong>(WSL 2 需要)。</li>
       <li>開啟 Docker Desktop,等左下角變綠燈(Engine running)。</li>
       <li>開「終端機 / PowerShell」,執行 <code>docker --version</code> 有版本號即成功。</li>
+      </ol>
+      <p>Windows 家用版也可以安裝。這幾步都需要電腦的<strong>管理員權限</strong>;學校電腦的管理員密碼若在資訊組,請資訊組協助輸入。</p>
+      <h4 id="安裝失敗requires-the-virtual-machine-platform-windows-feature">安裝失敗:「requires the "Virtual Machine Platform" Windows feature」</h4>
+      <p>新版 Docker Desktop 可以只裝給目前的使用者(per-user installation)。這種裝法沒有管理員權限,開不了 Windows 的「<strong>虛擬機器平台</strong>」功能,就會出現這個訊息。擇一處理:</p>
+      <ul>
+      <li><strong>做法 A(最簡單)</strong>:按 Close 關掉,在安裝檔上按右鍵 →「以系統管理員身分執行」,這次選 <strong>All-users installation</strong>,裝完重新開機。</li>
+      <li><strong>做法 B</strong>:開始功能表搜尋「PowerShell」→ 右鍵 →「以系統管理員身分執行」,輸入 <code>wsl --install</code> 並等它跑完,<strong>重新開機</strong>後再執行一次安裝檔。</li>
+      </ul>
+      <p>照做之後還是不行,再檢查兩件事:</p>
+      <ol>
+      <li><strong>虛擬化有沒有開</strong>:開「工作管理員」→「效能」→「CPU」,右下角要寫「<strong>虛擬化:已啟用</strong>」。寫「已停用」的話,要進 BIOS 開啟 Intel VT-x(或 AMD 的 SVM),通常請資訊組協助。</li>
+      <li><strong>電腦有沒有還原卡(硬碟保護)</strong>:有些學校電腦一重新開機就會還原,剛開好的功能又不見了,所以每次都卡在這一步。請資訊組先關閉保護,或改成不還原;架設系統的主機本來也不能裝還原卡,否則資料會在重新開機後消失。</li>
       </ol>
       <h3 id="linuxubuntu-debian校內伺服器常見">Linux(Ubuntu / Debian,校內伺服器常見)</h3>
       <pre><code class="language-bash">curl -fsSL https://get.docker.com | sudo sh

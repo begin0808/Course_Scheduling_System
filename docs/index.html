@@ -265,7 +265,7 @@
           <span class="chip">繁體中文 · 台灣教務用語</span>
           <span class="chip">單校自架 · 資料不出校</span>
           <span class="chip">開源免費(AGPL-3.0)</span>
-          <span class="chip">對應系統 v1.7.3 · 更新於 2026-12-02</span>
+          <span class="chip">對應系統 v1.7.3 · 更新於 2026-12-03</span>
         </div>
       </header>
 
@@ -893,6 +893,14 @@
         <h4>Q. 怎麼設定教學組長、教務主任的帳號?行政職稱填了,登入還是教師</h4>
         <p>「行政職稱」只用在減課與顯示,不會改變登入權限。請系統管理員到 <span class="path"><b>帳號管理</b></span>:組長本身是教師的話,切到「全部帳號」找到他的帳號,按「設定身分」勾選「教學組長」;要另外開帳號就按「新增帳號」(見第 10 章)。v1.3.0 以前沒有這個畫面,請先用安裝時的系統管理員帳號操作,或升級到 v1.3.1。</p>
 
+        <h4>Q. 安裝 Docker Desktop 時出現「Installation failed」,說缺少 "Virtual Machine Platform"?</h4>
+        <p>這是安裝時選到了「只裝給目前使用者」(per-user installation)。這種裝法沒有管理員權限,開不了 Windows 的「虛擬機器平台」功能。擇一處理:</p>
+        <ol>
+          <li><strong>重新安裝</strong>:在安裝檔上按右鍵 →「以系統管理員身分執行」,選 <strong>All-users installation</strong>(所有使用者),裝完重新開機。</li>
+          <li><strong>先裝 WSL</strong>:開始功能表搜尋「PowerShell」→ 右鍵 →「以系統管理員身分執行」,輸入 <code>wsl --install</code> 並等它跑完,重新開機後再執行一次安裝檔。</li>
+        </ol>
+        <p>兩種做法都需要電腦的<strong>管理員權限</strong>,學校電腦請資訊組協助。照做之後還是不行,再檢查:工作管理員 →「效能」→「CPU」右下角是否寫「<strong>虛擬化:已啟用</strong>」(已停用要進 BIOS 開啟);以及電腦是否裝了<strong>還原卡</strong>(一重新開機就還原,剛開好的功能又不見,要請資訊組先關閉保護)。詳見<a href="deploy/install.html#安裝失敗requires-the-virtual-machine-platform-windows-feature">安裝指南</a>。</p>
+
         <h4>Q. 忘記密碼了?</h4>
         <p>教師、組長忘記密碼,請系統管理員到 <span class="path"><b>帳號管理</b></span> 重設。<strong>系統管理員</strong>自己忘了密碼(或剛裝好就一直登不進去、被鎖 15 分鐘),請負責架設的人在主機的系統資料夾執行 <code>docker compose exec api python -m app.scripts.reset_admin</code>:依畫面提示輸入新密碼兩次(輸入時不會顯示),同時解除鎖定,再用新密碼登入,資料完全不受影響(v1.7.0 起;舊版是在畫面上印出臨時密碼)。<code>.env</code> 的 <code>ADMIN_PASSWORD</code> 只在第一次啟動時使用,事後改它沒有作用。</p>
 
@@ -916,7 +924,7 @@
 
         <div class="foot">
           <p>排課與調代課系統 · 教學組長操作手冊 · 對應 v1.7.3 · 開源免費(AGPL-3.0)· 單校自架</p>
-          <p>本手冊隨系統版本更新;截圖對應系統 v1.4.7,文字內容已更新至 v1.7.3(最後更新:2026-12-02)。</p>
+          <p>本手冊隨系統版本更新;截圖對應系統 v1.4.7,文字內容已更新至 v1.7.3(最後更新:2026-12-03)。</p>
         </div>
       </section>
 
