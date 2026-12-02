@@ -216,3 +216,120 @@ test('排課工作台:未排課務很多時,清單自己捲動,最底下的卡�
 
   await deleteSemesterByYearTerm(page, YEAR_TRAY, 1)
 })
+
+/**
+ * 年級檢視(v1.7.3,LINE 社群老師):同一年級各班的課表並排,科任老師同時教好幾個班時一起看。
+ * 每一班的課只能排進自己的課表;拖到別班會寫出是哪一班的課。
+ */
+const YEAR_GRADE = 190
+
+test('排課工作台:年級檢視並排各班課表,拖進自己班、別班擋下、衝堂照常檢查', async ({ page }) => {
+  test.setTimeout(120_000)
+  await login(page)
+  await page.request.patch('/api/wizard/state', { data: { completed: true } })
+  await page.setViewportSize({ width: 1600, height: 900 })
+
+  await deleteSemesterByYearTerm(page, YEAR_GRADE, 1)
+  const sem = await (await page.request.post('/api/semesters', {
+    data: { academic_year: YEAR_GRADE, term: 1, template_key: 'junior_high' },
+  })).json()
+  const sid = sem.id
+  const post = async (url: string, data: object) =>
+    (await page.request.post(url, { data })).json()
+
+  const c201 = await post(`/api/class-units?semester_id=${sid}`, { grade: 2, name: '201', track: 'junior_high' })
+  const c301 = await post(`/api/class-units?semester_id=${sid}`, { grade: 3, name: '301', track: 'junior_high' })
+  const c302 = await post(`/api/class-units?semester_id=${sid}`, { grade: 3, name: '302', track: 'junior_high' })
+  const fang = await post(`/api/teachers?semester_id=${sid}`, { name: '方師' })
+  const lin = await post(`/api/teachers?semester_id=${sid}`, { name: '林師' })
+  const music = await post(`/api/subjects?semester_id=${sid}`, { name: '音樂' })
+  const chinese = await post(`/api/subjects?semester_id=${sid}`, { name: '國文' })
+  const assign = (classId: number, subjectId: number, teacherId: number, n: number) =>
+    post(`/api/assignments?semester_id=${sid}`, {
+      class_id: classId, subject_id: subjectId, periods_per_week: n,
+      teachers: [{ teacher_id: teacherId, is_lead: true }], block_rules: [],
+    })
+  // 方師教 301、302 兩班音樂(用來看跨班衝堂);二年級的課不該出現在三年級
+  await assign(c301.id, chinese.id, lin.id, 5)
+  await assign(c301.id, music.id, fang.id, 2)
+  await assign(c302.id, music.id, fang.id, 2)
+  await assign(c201.id, chinese.id, lin.id, 5)
+  await post(`/api/timetables?semester_id=${sid}`, { name: '草稿A' })
+
+  await page.goto('/scheduling/workbench')
+  await page.locator('.n-base-selection').first().click()
+  await page.locator('.n-base-select-option', { hasText: `${YEAR_GRADE} 學年度第 1 學期` }).click()
+  await expect(page.getByTestId('wb-class')).toBeVisible()
+
+  // ── ① 切到年級、選三年級:301、302 並排,201 不出現 ──
+  await page.getByTestId('wb-mode-grade').click()
+  await page.getByTestId('wb-grade').click()
+  await page.locator('.n-base-select-option', { hasText: '3 年級' }).click()
+  const b301 = page.getByTestId('wb-board-301')
+  const b302 = page.getByTestId('wb-board-302')
+  await expect(b301).toBeVisible()
+  await expect(b302).toBeVisible()
+  await expect(page.getByTestId('wb-board-201')).toHaveCount(0)
+  // 寬螢幕一排兩班
+  const [box1, box2] = [await b301.boundingBox(), await b302.boundingBox()]
+  expect(Math.abs(box1!.y - box2!.y), '301、302 應該並排在同一列').toBeLessThan(2)
+  // 未排課務只有三年級:國文 5 + 音樂 2 + 音樂 2
+  await expect(page.getByTestId('wb-remaining')).toHaveText('剩 9 節')
+  const music301 = page.getByTestId('wb-tray-音樂').filter({ hasText: '301' })
+  const music302 = page.getByTestId('wb-tray-音樂').filter({ hasText: '302' })
+  await expect(music301).toContainText('301 · 方師 · 剩 2 節')
+
+  // ── ② 301 音樂拖進 301 週一第一節 ──
+  const at = (board: Locator, w: number, p: number) =>
+    board.locator(`[data-weekday="${w}"][data-period="${p}"]`)
+  await dragDrop(page, music301, at(b301, 1, 2))
+  await expect(at(b301, 1, 2)).toContainText('音樂')
+  await expect(page.getByTestId('wb-remaining')).toHaveText('剩 8 節')
+
+  // ── ③ 302 音樂拖到 302 同一節:方師衝堂,紅框只出現在 302 那張 ──
+  const d1 = await dragOver(page, music302, at(b302, 1, 2))
+  await expect(at(b302, 1, 2)).toHaveClass(/is-conflict/)
+  await expect(at(b302, 1, 2)).toContainText('方師')
+  await expect(b302).toHaveClass(/is-target/)
+  await expect(b301).toHaveClass(/is-other/)
+  await page.screenshot({ path: `${SHOTS}/wb-grade-1-conflict.png` })
+  await d1.end()
+
+  // ── ④ 302 音樂拖到 301 的空格:寫出是 302 的課,放下也不會排進去 ──
+  const wrong = at(b301, 1, 3)
+  const d2 = await dragOver(page, music302, wrong)
+  await expect(wrong).toHaveClass(/is-conflict/)
+  await expect(wrong).toContainText('這是 302 的課')
+  await wrong.dispatchEvent('drop', { dataTransfer: d2.dt })
+  await expect(page.getByText('這是 302 的課,請排進那一班的課表')).toBeVisible()
+  await expect(wrong).not.toContainText('音樂')
+  await expect(page.getByTestId('wb-remaining')).toHaveText('剩 8 節')
+
+  // ── ⑤ 302 音樂拖進 302 週一第二節:排得進去 ──
+  await dragDrop(page, music302, at(b302, 1, 3))
+  await expect(at(b302, 1, 3)).toContainText('音樂')
+  await expect(page.getByTestId('wb-remaining')).toHaveText('剩 7 節')
+
+  // ── ⑥ 搜尋老師:只留方師的課;剩餘節數仍算整個年級 ──
+  await page.getByTestId('wb-tray-search').locator('input').fill('方師')
+  await expect(page.getByTestId('wb-tray-國文')).toHaveCount(0)
+  await expect(page.getByTestId('wb-tray-音樂')).toHaveCount(2)
+  await expect(page.getByTestId('wb-remaining')).toHaveText('剩 7 節')
+  await page.screenshot({ path: `${SHOTS}/wb-grade-2-search.png`, fullPage: true })
+
+  // ── ⑦ 手機寬度:各班改成上下排列 ──
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(async () => {
+    const [m1, m2] = [await b301.boundingBox(), await b302.boundingBox()]
+    expect(m2!.y).toBeGreaterThan(m1!.y + m1!.height - 1)
+  }).toPass()
+  await page.screenshot({ path: `${SHOTS}/wb-grade-3-mobile.png`, fullPage: true })
+  await page.setViewportSize({ width: 1600, height: 900 })
+
+  // ── ⑧ 切回單班:只看一班,未排課務也只算這一班 ──
+  await page.getByTestId('wb-mode-single').click()
+  await expect(page.getByTestId('wb-boards')).toHaveCount(0)
+  await expect(page.getByTestId('wb-class')).toBeVisible()
+
+  await deleteSemesterByYearTerm(page, YEAR_GRADE, 1)
+})

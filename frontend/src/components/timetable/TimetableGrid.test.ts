@@ -108,3 +108,15 @@ describe('TimetableGrid', () => {
     expect(lines[1].text()).toBe('雙資科乙師')
   })
 })
+
+describe('TimetableGrid 精簡模式(v1.7.3 年級檢視)', () => {
+  it('compact 時欄寬縮小、不顯示節次時間,課程照常顯示', () => {
+    const w = mount(TimetableGrid, { props: { periods, entries, compact: true } })
+    expect(w.find('.tg-wrap').classes()).toContain('tg-compact')
+    expect(w.find('.tg-grid').attributes('style')).toContain('56px repeat(5, minmax(64px, 1fr))')
+    expect(cell(w, 2, 1).text()).toContain('數學')
+    const normal = mount(TimetableGrid, { props: { periods, entries } })
+    expect(normal.find('.tg-wrap').classes()).not.toContain('tg-compact')
+    expect(normal.find('.tg-grid').attributes('style')).toContain('92px repeat(5, minmax(88px, 1fr))')
+  })
+})
