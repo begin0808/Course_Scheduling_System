@@ -94,6 +94,10 @@ docker compose up -d      # 首次會建置映像,需數分鐘
 |---|---|
 | ![今日調代課](docs/manual-img/08-daily-board.png) | ![課表查詢](docs/manual-img/09-timetable-query.png) |
 
+| 年級檢視(同一年級各班並排排課) | 全校教師週總表(調代課一目了然) |
+|---|---|
+| ![年級檢視](docs/manual-img/19-workbench-grade.png) | ![教師週總表](docs/manual-img/20-teacher-week.png) |
+
 完整逐章圖解見[教學組長操作手冊](https://begin0808.github.io/Course_Scheduling_System/)。
 
 ---
