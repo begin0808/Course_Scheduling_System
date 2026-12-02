@@ -82,13 +82,16 @@ CI 的 `e2e` job 會在 runner 上建置三個映像、起全棧、seed 帳號�
 
 ### 操作手冊截圖
 
-`npm run e2e:manual` 會產生 `docs/manual-img/` 的 14 張截圖。它**自備示範資料**(115 學年度、8 位教師、3 班、24 筆配課),所以只要給它一套空的站台即可:
+`npm run e2e:manual` 會產生 `docs/manual-img/` 的 23 張截圖。它**自備示範資料**(115 學年度、8 位教師、3 班、24 筆配課),所以只要給它一套空的站台即可:
 
 ```bash
-# 另起一套獨立的棧(空資料庫),.env 設 ADMIN_PASSWORD=DemoSetup2026!
-docker compose -p manual --env-file <你的.env> up -d
-E2E_BASE_URL=http://localhost:<port> npm run e2e:manual
+# 另起一套獨立的棧(空資料庫):在 repo 以外的資料夾放一份 docker-compose.yml 與 .env
+# (.env 設 ADMIN_PASSWORD=DemoSetup2026!、HTTP_PORT=8081,其他埠號也要避開正在跑的站台)
+cd <另一個資料夾> && docker compose -p manual up -d
+E2E_BASE_URL=http://localhost:8081 npm run e2e:manual
 ```
+
+一定要在 repo 以外的資料夾啟動:`docker-compose.yml` 的 `env_file: .env` 會讀**目前資料夾**的 `.env`,在 repo 裡起的話,api 會拿到開發站的資料庫密碼而連不上。
 
 介面改版(尤其是主題色、版面)後請重跑,別讓手冊停留在舊畫面。
 
