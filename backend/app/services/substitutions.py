@@ -113,7 +113,8 @@ def assign(
         raise SubstitutionError("沒有請假的調課只能選調課")
 
     av = availability or Availability(db, affected.semester_id)
-    handler = _resolve_handler(db, affected, sub_type, handler_teacher_id, av)
+    handler = _resolve_handler(
+        db, affected, sub_type, handler_teacher_id, av, backfill=backfill)
 
     triangle = tri_teacher_id is not None
     if triangle and sub_type != SubstitutionType.swap.value:
@@ -269,6 +270,8 @@ def _resolve_handler(
     sub_type: str,
     handler_teacher_id: int | None,
     av: Availability,
+    *,
+    backfill: bool = False,
 ) -> Teacher | None:
     if sub_type not in TYPES_WITH_HANDLER:
         return None  # 自習/不處理沒有處理教師
@@ -293,7 +296,9 @@ def _resolve_handler(
                 f"{teacher.name} {affected.date} {affected.period_name} 當天也請假,無法併班")
     elif sub_type != SubstitutionType.swap.value:
         # 代課:接手者在該時段必須是空的(調課的衝突另由 _validate_swap 檢查)
-        conflict = av.conflict_for(teacher.id, affected.date, av.slot_of(affected))
+        # 補登已經上過的節次不看教師時段設定的不可排:那時老師人已經來上過了(v1.7.5)
+        conflict = av.conflict_for(
+            teacher.id, affected.date, av.slot_of(affected), time_rules=not backfill)
         if conflict is not None:
             raise SubstitutionError(
                 f"{teacher.name} {affected.date} {affected.period_name} {conflict.detail},無法指派"

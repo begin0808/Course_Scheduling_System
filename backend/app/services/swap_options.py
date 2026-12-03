@@ -89,9 +89,10 @@ class SwapChecker:
         )
 
     def partner_blocker(self, partner: Teacher) -> str | None:
-        """乙在甲請假那節能不能來上課(自己有課、也請假、已被安排代別班都不行)。"""
+        """乙在甲請假那節能不能來上課(自己有課、也請假、已被安排代別班、設定不可排都不行)。"""
         a = self.affected
-        conflict = self.av.conflict_for(partner.id, a.date, self.av.slot_of(a))
+        conflict = self.av.conflict_for(
+            partner.id, a.date, self.av.slot_of(a), time_rules=not self.backfill)
         if conflict is None:
             return None
         return f"{partner.name} {a.date} {a.period_name} {conflict.detail}"
@@ -191,7 +192,8 @@ class SwapChecker:
                 # 兩班節次表不同,重疊的是另一個節次號:寫出時間才看得懂
                 what += f" {iv.start:%H:%M}~{iv.end:%H:%M}"
             return f"{absent}這節自己有課({what})"
-        conflict = self.av.conflict_for(self.absent.id, when, slot, released)
+        conflict = self.av.conflict_for(
+            self.absent.id, when, slot, released, time_rules=not self.backfill)
         if conflict is not None:
             return f"{absent}{conflict.detail}"
         return None
@@ -231,7 +233,7 @@ class SwapChecker:
         hit = self.av.lesson_at(teacher.id, slot, when)
         if hit is not None:
             return f"{teacher.name}這節自己有課({self._lesson_label(hit[1])})"
-        conflict = self.av.conflict_for(teacher.id, when, slot)
+        conflict = self.av.conflict_for(teacher.id, when, slot, time_rules=not self.backfill)
         if conflict is not None:
             return f"{teacher.name}{conflict.detail}"
         return None
