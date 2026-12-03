@@ -118,6 +118,9 @@ async function save() {
           <span class="legend" :style="{ background: COLORS.avoid }">盡量避開</span>
           <span class="legend" :style="{ background: COLORS.prefer }">偏好</span>
         </n-space>
+        <n-text depth="3" style="font-size: 13px" data-testid="time-rule-hint">
+          「不可排」的節次:排課不會排進去,代課和調課也不會找這位老師(兼課老師不在學校的時段可以這樣設)。
+        </n-text>
         <div style="overflow-x: auto">
           <table class="rule-grid">
             <thead>

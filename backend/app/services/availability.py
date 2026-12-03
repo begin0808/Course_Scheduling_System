@@ -7,6 +7,8 @@
 1. **週課表**:李師在該節次的牆鐘時間有沒有自己的課(D7:跨節次表以時間重疊判定)。
 2. **當日請假**:李師那一天那個時段自己是不是也請假了。
 3. **當日已接手**:李師是不是已經被指派代別班、或調課到那個時段。
+4. **不可排時段**(v1.7.5):教師時段設定裡標「不可排」的節次(兼課老師那天不在學校)。
+   與排課的 H4 同一套比對方式(星期 + 節次號)。補登過去的節次時不看,那時人已經來上過了。
 
 M4-4 的今日看板、M4-2 的代課推薦都建立在這一層上。判斷一律用牆鐘時間區間,
 不用 period_no——不同節次表的「第二節」時間不同(D7)。
@@ -23,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from app.core.week_parity import runs_in_week, week_parity
 from app.models.assignment import AssignmentTeacher, CourseAssignment
+from app.models.basedata import Teacher, TeacherRuleType, TeacherTimeRule
 from app.models.leave import AffectedPeriod, AffectedStatus, LeaveRequest, LeaveStatus, LeaveType
 from app.models.period import Period
 from app.models.semester import Semester
@@ -53,7 +56,7 @@ class Interval:
 class Conflict:
     """為什麼這位教師那個時段不能用。"""
 
-    kind: str  # teaching / on_leave / already_covering
+    kind: str  # teaching / on_leave / already_covering / unavailable
     detail: str
 
 
@@ -94,6 +97,8 @@ class Availability:
         # 同上,另附配課 id(併班要知道接手老師那一節在上哪個班)
         self._lessons: dict[int, list[tuple[Interval, str | None, int]]] | None = None
         self._table_periods: dict[int, dict[tuple[int, int], Period]] = {}
+        # 教師時段設定裡「不可排」的 (教師, 星期, 節次號)(v1.7.5)
+        self._unavailable: set[tuple[int, int, int]] | None = None
         semester = db.get(Semester, semester_id)
         self.semester_start = semester.start_date if semester else None
 
@@ -257,6 +262,22 @@ class Availability:
                 return f"去 {classes} {subject} 三角調課".replace("  ", " ")
         return None
 
+    # ── 不可排時段:教師時段設定標「不可排」的節次(v1.7.5)──
+    def is_unavailable(self, teacher_id: int, slot: Interval) -> bool:
+        """這一節是不是這位老師設定的不可排時段(兼課老師那天不在學校等)。"""
+        if self._unavailable is None:
+            rows = self.db.execute(
+                select(TeacherTimeRule.teacher_id, TeacherTimeRule.weekday,
+                       TeacherTimeRule.period_no)
+                .join(Teacher, Teacher.id == TeacherTimeRule.teacher_id)
+                .where(
+                    Teacher.semester_id == self.semester_id,
+                    TeacherTimeRule.rule_type == TeacherRuleType.unavailable.value,
+                )
+            ).all()
+            self._unavailable = {(t, wd, pno) for t, wd, pno in rows}
+        return (teacher_id, slot.weekday, slot.period_no) in self._unavailable
+
     # ── 對外:某教師某時段能不能用 ──
     def slot_of(self, affected: AffectedPeriod) -> Interval:
         return Interval(affected.weekday, affected.period_no,
@@ -311,9 +332,18 @@ class Availability:
         return None
 
     def conflict_for(
-        self, teacher_id: int, when: date, slot: Interval, released: Sequence[Interval] = ()
+        self,
+        teacher_id: int,
+        when: date,
+        slot: Interval,
+        released: Sequence[Interval] = (),
+        *,
+        time_rules: bool = True,
     ) -> Conflict | None:
-        """該教師在 when 這一天的 slot 時段,有沒有不能來的理由(回第一個)。"""
+        """該教師在 when 這一天的 slot 時段,有沒有不能來的理由(回第一個)。
+
+        `time_rules=False`:不看教師時段設定的不可排(補登已經上過的節次時用)。
+        """
         if self.teaching_at(teacher_id, slot, when, released) is not None:
             return Conflict("teaching", "該時段有自己的課")
         if self._on_leave(teacher_id, when, slot):
@@ -321,6 +351,8 @@ class Availability:
         covering = self._already_covering(teacher_id, when, slot)
         if covering is not None:
             return Conflict("already_covering", f"已被安排{covering}")
+        if time_rules and self.is_unavailable(teacher_id, slot):
+            return Conflict("unavailable", "這個時段設定不可排")
         return None
 
     def is_free(self, teacher_id: int, when: date, slot: Interval) -> bool:

@@ -13,6 +13,7 @@ from datetime import date
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core import clock
 from app.models.assignment import CourseAssignment
 from app.models.basedata import Subject, Teacher
 from app.models.leave import AffectedPeriod, AffectedStatus
@@ -121,11 +122,14 @@ def recommend(
         .order_by(Teacher.name)
     ).all()
 
+    # 已經過去的節次是補登,不看教師時段設定的不可排(那時老師人已經來上過了,v1.7.5)
+    time_rules = not clock.is_past_slot(affected.date, affected.end_time)
+
     rec = Recommendation(affected_period_id=affected.id)
     for t in teachers:
         if t.id == absent_teacher_id:
             continue
-        conflict = av.conflict_for(t.id, affected.date, slot)
+        conflict = av.conflict_for(t.id, affected.date, slot, time_rules=time_rules)
         if conflict is not None:
             rec.blocked.append(BlockedTeacher(t.id, t.name, conflict.detail))
             continue
