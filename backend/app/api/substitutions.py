@@ -28,6 +28,7 @@ from app.schemas.substitution import (
     BatchSkipOut,
     BillingUpdateIn,
     BillingUpdateOut,
+    BlockedTeacherOut,
     CandidateOut,
     MergeOptionsOut,
     RecommendationOut,
@@ -87,6 +88,10 @@ def get_recommendations(
                 sub_periods_this_month=c.sub_periods_this_month, reasons=list(c.reasons),
             )
             for c in rec.candidates
+        ],
+        blocked=[
+            BlockedTeacherOut(teacher_id=b.teacher_id, teacher_name=b.teacher_name, reason=b.reason)
+            for b in rec.blocked
         ],
     )
 

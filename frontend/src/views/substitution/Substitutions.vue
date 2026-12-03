@@ -34,6 +34,8 @@ const types = ref<Record<string, string>>({})
 const openId = ref<number | null>(null) // 展開中的受影響節次
 const rec = ref<Recommendation | null>(null)
 const loadingRec = ref(false)
+// 直接打名字找代課老師(v1.7.4,組長回報「老師多,清單要捲很久」):選到的人放在清單最上面
+const pickTeacherId = ref<number | null>(null)
 const countsHours = ref(true)
 // 代課鐘點由誰支付:印在代課通知單上。預設依假別(事假自費、其餘公費),組長可改或自行輸入
 const fundingOptions = ref<{ label: string; value: string }[]>([])
@@ -172,6 +174,7 @@ async function openPeriod(p: AffectedPeriod) {
   }
   openId.value = p.id
   rec.value = null
+  pickTeacherId.value = null
   resetSwap()
   // 沒有請假的調課只能調課:不必算代課推薦,直接列出可對調節次
   if (isSwapOnly(leaveOf(p))) {
@@ -682,6 +685,39 @@ function statusOf(x: AffectedPeriod | HomeroomCover, table: typeof STATUS) {
 const hasPastPending = computed(() =>
   !!batchLeave.value && pendingOf(batchLeave.value).some((p) => p.is_past))
 
+// 打名字找人:有空的照推薦順序;這一節不能來的也列出來(不能選),寫出原因,
+// 免得組長以為系統漏了人
+function pickOptions(r: Recommendation): SelectGroupOption[] {
+  const groups: SelectGroupOption[] = []
+  if (r.candidates.length) {
+    groups.push({
+      type: 'group', key: 'free', label: '這一節可以代課',
+      children: r.candidates.map((c) => ({
+        value: c.teacher_id, name: c.teacher_name,
+        label: `${c.teacher_name}　${c.reasons.join(' · ')}`,
+      })),
+    })
+  }
+  if (r.blocked.length) {
+    groups.push({
+      type: 'group', key: 'blocked', label: '這一節不能代課',
+      children: r.blocked.map((b) => ({
+        value: b.teacher_id, name: b.teacher_name, disabled: true,
+        label: `${b.teacher_name}　${b.reason}`,
+      })),
+    })
+  }
+  return groups
+}
+
+// 只比對姓名:標籤裡還有「同科目教師」「該時段有自己的課」等字,打「國」不該篩出一堆人
+function matchTeacherName(pattern: string, option: SelectOption): boolean {
+  return String(option.name ?? '').includes(pattern.trim())
+}
+
+const pickedCandidate = computed<Candidate | null>(() =>
+  rec.value?.candidates.find((c) => c.teacher_id === pickTeacherId.value) ?? null)
+
 function candidateTagType(c: Candidate): string {
   if (c.same_subject) return 'success'
   if (c.at_school_that_day) return 'info'
@@ -833,6 +869,13 @@ function candidateTagType(c: Candidate): string {
                   <n-text v-if="loadingRec" depth="3">計算可代教師中…</n-text>
 
                   <template v-else-if="rec && !isSwapOnly(l)">
+                    <n-select
+                      v-if="rec.candidates.length || rec.blocked.length"
+                      v-model:value="pickTeacherId" :options="pickOptions(rec)"
+                      :filter="matchTeacherName" filterable clearable size="small"
+                      style="max-width: 420px" placeholder="直接打老師的名字找人"
+                      data-testid="sub-find-teacher"
+                    />
                     <n-alert
                       v-if="!rec.candidates.length" type="warning" :bordered="false"
                       data-testid="sub-nocandidate"
@@ -853,8 +896,8 @@ function candidateTagType(c: Candidate): string {
                         />
                       </n-space>
                       <div
-                        v-for="c in rec.candidates" :key="c.teacher_id"
-                        data-testid="sub-candidate"
+                        v-for="c in pickedCandidate ? [pickedCandidate] : rec.candidates"
+                        :key="c.teacher_id" data-testid="sub-candidate"
                       >
                         <n-space align="center" :wrap="false">
                           <n-button
