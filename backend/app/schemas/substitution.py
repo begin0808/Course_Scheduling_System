@@ -17,9 +17,17 @@ class CandidateOut(BaseModel):
     reasons: list[str] = []
 
 
+class BlockedTeacherOut(BaseModel):
+    teacher_id: int
+    teacher_name: str
+    reason: str
+
+
 class RecommendationOut(BaseModel):
     affected_period_id: int
     candidates: list[CandidateOut] = []
+    # 這一節不能代課的老師與原因(v1.7.4:打名字找人時顯示,不能選)
+    blocked: list[BlockedTeacherOut] = []
     no_candidate_hint: str = ""
 
 

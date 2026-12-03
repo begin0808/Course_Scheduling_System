@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { NMessageProvider } from 'naive-ui'
+import { NMessageProvider, NSelect } from 'naive-ui'
+import type { SelectGroupOption, SelectOption } from 'naive-ui'
 import { describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import Substitutions from './Substitutions.vue'
@@ -51,14 +52,14 @@ const candidate = {
   sub_periods_this_month: 0, reasons: ['同科'],
 }
 
-function stubFetch(leaveObj: unknown = leave, candidates: unknown[] = []) {
+function stubFetch(leaveObj: unknown = leave, candidates: unknown[] = [], blocked: unknown[] = []) {
   const calls: { url: string; method: string; body?: unknown }[] = []
   vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
     calls.push({ url, method: init.method ?? 'GET', body: init.body && JSON.parse(String(init.body)) })
     let body: unknown = []
     if (url.includes('/swap-options')) body = swapOptions
     else if (url.includes('/recommendations')) {
-      body = { affected_period_id: 11, candidates, no_candidate_hint: '無人可代' }
+      body = { affected_period_id: 11, candidates, blocked, no_candidate_hint: '無人可代' }
     } else if (url.includes('/substitution-funding-sources')) {
       body = ['公費代課', '自費代課', '課務自理', '不支鐘點']
     } else if (url.includes('/substitution-types')) body = { swap: '調課', substitute: '代課' }
@@ -376,3 +377,65 @@ describe('調代課處理:沒有請假的調課', () => {
   })
 })
 
+
+// 老師多的學校,可代清單要捲很久(v1.7.4 組長回報):直接打名字找人
+describe('調代課處理:打名字找代課老師', () => {
+  const lin = {
+    teacher_id: 3, teacher_name: '林師', same_subject: false, at_school_that_day: false,
+    sub_periods_this_month: 1, reasons: ['非本科教師', '本月已代 1 節'],
+  }
+  const zhou = { teacher_id: 4, teacher_name: '周師', reason: '該時段有自己的課' }
+
+  async function open() {
+    const calls = stubFetch(leave, [candidate, lin], [zhou])
+    const wrapper = mount({ render: () => h(NMessageProvider, () => h(Substitutions)) })
+    await flushPromises()
+    await wrapper.find('[data-testid="sub-handle"]').trigger('click')
+    await flushPromises()
+    const select = wrapper.findAllComponents(NSelect)
+      .find((c) => c.attributes('data-testid') === 'sub-find-teacher')!
+    return { wrapper, calls, select }
+  }
+
+  it('不能代課的老師也列出來,但不能選,並寫出原因', async () => {
+    const { select } = await open()
+    const groups = select.props('options') as SelectGroupOption[]
+    expect(groups.map((g) => g.label)).toEqual(['這一節可以代課', '這一節不能代課'])
+    expect(groups[1].children).toEqual([
+      { value: 4, name: '周師', disabled: true, label: '周師　該時段有自己的課' },
+    ])
+  })
+
+  it('只比對姓名,不會被原因裡的字篩到', async () => {
+    const { select } = await open()
+    const filter = select.props('filter') as (p: string, o: SelectOption) => boolean
+    const groups = select.props('options') as SelectGroupOption[]
+    const all = groups.flatMap((g) => g.children as SelectOption[])
+    expect(all.filter((o) => filter('林', o)).map((o) => o.value)).toEqual([3])
+    expect(all.filter((o) => filter('本科', o))).toEqual([])
+  })
+
+  it('選了一位就只留他,指派送出他的 id', async () => {
+    const { wrapper, calls, select } = await open()
+    expect(wrapper.findAll('[data-testid="sub-candidate"]')).toHaveLength(2)
+    select.vm.$emit('update:value', 3)
+    await flushPromises()
+    const rows = wrapper.findAll('[data-testid="sub-candidate"]')
+    expect(rows).toHaveLength(1)
+    expect(rows[0].text()).toContain('指派 林師')
+    await wrapper.find('[data-testid="sub-pick"]').trigger('click')
+    await flushPromises()
+    expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({
+      type: 'substitute', handler_teacher_id: 3,
+    })
+  })
+
+  it('清掉選擇,回到整份推薦清單', async () => {
+    const { wrapper, select } = await open()
+    select.vm.$emit('update:value', 3)
+    await flushPromises()
+    select.vm.$emit('update:value', null)
+    await flushPromises()
+    expect(wrapper.findAll('[data-testid="sub-candidate"]')).toHaveLength(2)
+  })
+})

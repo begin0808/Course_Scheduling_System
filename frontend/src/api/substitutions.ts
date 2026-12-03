@@ -11,9 +11,17 @@ export interface Candidate {
   reasons: string[]
 }
 
+// 這一節不能代課的老師(v1.7.4):直接打名字找人時列出來,不能選,寫出原因
+export interface BlockedTeacher {
+  teacher_id: number
+  teacher_name: string
+  reason: string
+}
+
 export interface Recommendation {
   affected_period_id: number
   candidates: Candidate[]
+  blocked: BlockedTeacher[]
   no_candidate_hint: string
 }
 

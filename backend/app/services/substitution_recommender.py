@@ -40,10 +40,19 @@ class Candidate:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class BlockedTeacher:
+    """這一節不能代課的老師與原因(v1.7.4:組長直接打名字找人時,要說得出為什麼不能選)。"""
+    teacher_id: int
+    teacher_name: str
+    reason: str
+
+
 @dataclass
 class Recommendation:
     affected_period_id: int
     candidates: list[Candidate] = field(default_factory=list)
+    blocked: list[BlockedTeacher] = field(default_factory=list)
     # 全校無人可代時,給組長明確的下一步(併班/自習),而不是空清單
     no_candidate_hint: str = ""
 
@@ -113,12 +122,12 @@ def recommend(
     ).all()
 
     rec = Recommendation(affected_period_id=affected.id)
-    blocked = 0
     for t in teachers:
         if t.id == absent_teacher_id:
             continue
-        if av.conflict_for(t.id, affected.date, slot) is not None:
-            blocked += 1
+        conflict = av.conflict_for(t.id, affected.date, slot)
+        if conflict is not None:
+            rec.blocked.append(BlockedTeacher(t.id, t.name, conflict.detail))
             continue
 
         same_subject = t.id in subject_teachers
@@ -140,7 +149,7 @@ def recommend(
     rec.candidates.sort(key=lambda c: c.sort_key)
     if not rec.candidates:
         rec.no_candidate_hint = (
-            f"該時段全校 {blocked} 位教師都無法代課,建議改採「併班」或「自習」"
+            f"該時段全校 {len(rec.blocked)} 位教師都無法代課,建議改採「併班」或「自習」"
         )
     return rec
 

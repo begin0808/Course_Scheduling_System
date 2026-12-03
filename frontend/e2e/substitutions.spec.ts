@@ -103,6 +103,18 @@ test('調代課處理:推薦同科優先、過濾有課者,指派後標記已確
   await expect(panel).not.toContainText('吳師')
   await page.screenshot({ path: `${SHOTS}/sub-1-recommend.png` })
 
+  // 直接打名字找人(v1.7.4):不能代的老師也列出來,不能選,寫出原因
+  const find = panel.getByTestId('sub-find-teacher')
+  await find.locator('input').fill('吳')
+  const wu = page.locator('.n-base-select-option').filter({ hasText: '吳師' })
+  await expect(wu).toContainText('該時段有自己的課')
+  await expect(wu).toHaveClass(/n-base-select-option--disabled/)
+  await expect(page.locator('.n-base-select-option').filter({ hasText: '陳師' })).toHaveCount(0)
+  await find.locator('input').fill('陳')
+  await page.locator('.n-base-select-option').filter({ hasText: '陳師' }).click()
+  await expect(candidates).toHaveCount(1)
+  await expect(candidates.first()).toContainText('陳師')
+
   // 計費方式:病假預設公費代課(印在代課通知單上)
   await expect(panel.getByTestId('sub-funding')).toContainText('公費代課')
 

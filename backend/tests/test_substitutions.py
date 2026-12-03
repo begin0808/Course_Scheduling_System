@@ -182,8 +182,12 @@ def test_a_teacher_busy_that_period_is_filtered_out(env2):
     w.publish()
     affected = w.leave("王師")
 
-    names = [c["teacher_name"] for c in w.recommend(affected[0]["id"])["candidates"]]
+    rec = w.recommend(affected[0]["id"])
+    names = [c["teacher_name"] for c in rec["candidates"]]
     assert "陳師" not in names
+    # 打名字找人時要說得出為什麼不能選(v1.7.4)
+    assert {"teacher_id": w.teachers["陳師"], "teacher_name": "陳師",
+            "reason": "該時段有自己的課"} in rec["blocked"]
 
 
 def test_a_teacher_on_leave_that_day_is_filtered_out(env2):
@@ -197,8 +201,10 @@ def test_a_teacher_on_leave_that_day_is_filtered_out(env2):
     w.leave("陳師")                     # 陳師也請整天假(含第一節)
     affected = w.leave("王師")
 
-    names = [c["teacher_name"] for c in w.recommend(affected[0]["id"])["candidates"]]
+    rec = w.recommend(affected[0]["id"])
+    names = [c["teacher_name"] for c in rec["candidates"]]
     assert "陳師" not in names, "當天請假的人不該出現在可代清單"
+    assert [b["reason"] for b in rec["blocked"] if b["teacher_name"] == "陳師"] == ["當天也請假"]
 
 
 def test_a_teacher_already_covering_that_slot_is_filtered_out(env2):
@@ -217,8 +223,11 @@ def test_a_teacher_already_covering_that_slot_is_filtered_out(env2):
     code, _ = w.assign(a_zhou, type="substitute", handler_teacher_id=w.teachers["陳師"])
     assert code == 200
 
-    names = [c["teacher_name"] for c in w.recommend(a_wang)["candidates"]]
+    rec = w.recommend(a_wang)
+    names = [c["teacher_name"] for c in rec["candidates"]]
     assert "陳師" not in names, "同一時段已被指派代課的人不該再被推薦"
+    reason = next(b["reason"] for b in rec["blocked"] if b["teacher_name"] == "陳師")
+    assert reason.startswith("已被安排代 702"), reason
 
 
 def test_the_absent_teacher_is_never_a_candidate(env2):
@@ -227,8 +236,9 @@ def test_the_absent_teacher_is_never_a_candidate(env2):
     w.place("王師", "國文", "701", 0)
     w.publish()
     affected = w.leave("王師")
-    names = [c["teacher_name"] for c in w.recommend(affected[0]["id"])["candidates"]]
-    assert "王師" not in names
+    rec = w.recommend(affected[0]["id"])
+    assert "王師" not in [c["teacher_name"] for c in rec["candidates"]]
+    assert "王師" not in [b["teacher_name"] for b in rec["blocked"]]
 
 
 # ── 驗收③:全校無人可代 → 提示併班/自習 ────────────────────
