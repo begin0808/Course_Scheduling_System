@@ -167,8 +167,8 @@ def overtime_report(
         )
     }
     by_teacher: dict[int, list[tuple[int, int, float]]] = {}
-    for tid, aid, uid, periods, parity in rows:
-        by_teacher.setdefault(tid, []).append((aid, uid, weekly_load(periods, parity)))
+    for tid, aid, uid, per_week, parity in rows:
+        by_teacher.setdefault(tid, []).append((aid, uid, weekly_load(per_week, parity)))
 
     teachers: list[TeacherOvertime] = []
     for load in assignment_service.teacher_loads(db, semester_id):
