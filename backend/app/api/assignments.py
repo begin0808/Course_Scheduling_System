@@ -4,7 +4,10 @@
 所有資源以 semester_id 為範圍。
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from dataclasses import asdict
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -27,10 +30,12 @@ from app.schemas.assignment import (
     AssignmentOut,
     ClassLoad,
     GroupIn,
+    OvertimeReportOut,
     SchedulingUnitOut,
     TeacherLoad,
 )
 from app.services import assignments as svc
+from app.services import overtime as overtime_service
 
 router = APIRouter(tags=["assignments"])
 
@@ -38,9 +43,11 @@ viewer = require_roles(Role.scheduler, Role.director)
 editor = require_roles(Role.scheduler)
 
 
-def _require_semester(db: Session, semester_id: int) -> None:
-    if db.get(Semester, semester_id) is None:
+def _require_semester(db: Session, semester_id: int) -> Semester:
+    semester = db.get(Semester, semester_id)
+    if semester is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "找不到學期")
+    return semester
 
 
 def _domain(exc: svc.DomainError) -> HTTPException:
@@ -139,6 +146,45 @@ def teacher_load(
     _: object = Depends(viewer),
 ):
     return svc.teacher_loads(db, semester_id)
+
+
+def _graduating(values: list[str] | None) -> list[str] | None:
+    """沒帶參數 = 用預設(各學制最高年級);帶空字串 = 不選任何年級。"""
+    if values is None:
+        return None
+    return [v for v in values if v]
+
+
+@router.get("/assignments/overtime", response_model=OvertimeReportOut)
+def overtime(
+    semester_id: int = Query(...),
+    graduating: list[str] | None = Query(default=None),
+    db: Session = Depends(get_db),
+    _: object = Depends(viewer),
+):
+    """超鐘點明細:年級由高到低、同一班先標滿;並試算選定年級畢業後每週還剩幾節。"""
+    _require_semester(db, semester_id)
+    return asdict(overtime_service.overtime_report(db, semester_id, _graduating(graduating)))
+
+
+@router.get("/assignments/overtime/export")
+def export_overtime(
+    semester_id: int = Query(...),
+    graduating: list[str] | None = Query(default=None),
+    db: Session = Depends(get_db),
+    _: object = Depends(viewer),
+) -> Response:
+    semester = _require_semester(db, semester_id)
+    report = overtime_service.overtime_report(db, semester_id, _graduating(graduating))
+    filename = quote(f"超鐘點明細-{semester.label}.xlsx")
+    return Response(
+        content=overtime_service.build_workbook(report),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition":
+                f"attachment; filename=\"overtime.xlsx\"; filename*=UTF-8''{filename}",
+        },
+    )
 
 
 @router.get("/assignments/class-load", response_model=list[ClassLoad])

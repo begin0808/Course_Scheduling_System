@@ -223,7 +223,7 @@
     <div class="brand">
       <span class="mark">排課與調代課系統</span>
     </div>
-    <div class="brand"><span class="sub">教學組長操作手冊 · 對應 v1.7.6</span></div>
+    <div class="brand"><span class="sub">教學組長操作手冊 · 對應 v1.7.7</span></div>
     <div class="grp">本手冊章節</div>
     <nav id="toc">
       <a href="#intro"><span class="n">00</span>如何使用本手冊</a>
@@ -265,7 +265,7 @@
           <span class="chip">繁體中文 · 台灣教務用語</span>
           <span class="chip">單校自架 · 資料不出校</span>
           <span class="chip">開源免費(AGPL-3.0)</span>
-          <span class="chip">對應系統 v1.7.6 · 更新於 2026-12-04</span>
+          <span class="chip">對應系統 v1.7.7 · 更新於 2026-12-04</span>
         </div>
       </header>
 
@@ -459,6 +459,7 @@
 
         <div class="cal tip"><div class="lab">💡 提示:下拉選單可以打字搜尋</div><p>班級、科目、教師、跑班群組、單雙週組、場地這些下拉選單,點開後直接打字就會篩選,打名稱的任何一段都可以(例如打「週會」就找得到「班/週會」),不必在長長的清單裡捲動。基礎資料裡的導師、任教科目也一樣。</p></div>
         <div class="cal tip"><div class="lab">💡 提示:即時鐘點統計</div><p>頁面右側會即時顯示每位教師的「配課節數 vs 基本鐘點」。超鐘點會變紅字(如配 22 節、基本 20 → 顯示 +2),讓你當下就發現負擔不均。</p></div>
+        <div class="cal tip"><div class="lab">💡 超鐘點標在哪幾節?畢業後還剩幾節?(v1.7.7)</div><p>有老師超鐘點時,「教師鐘點」右上角會出現「<strong>超鐘點明細</strong>」。系統把超鐘點<strong>先標在年級高的班</strong>(離畢業越近越先,完全中學的高三、國三都最先標),<strong>同一班先標滿</strong>再換下一班。例如超 6 節:901 標滿 4 節,有 902 的課就標 902 的 2 節,沒有才標到 801。</p><p>上方「<strong>畢業的年級</strong>」預設是每個學制最高的年級,可以改選或清空;表格最右邊寫出<strong>畢業後每週還有幾節超鐘點</strong>、少了幾節。按「匯出 Excel」可以下載彙總與明細。</p><p>這份明細只依配課算(不看星期幾第幾節,重排、調課都不影響),也不算金額;學校若用別的方式認定超鐘點,可以拿匯出的明細自行調整。沒填基本鐘點的老師不會列出。</p></div>
         <div class="cal warn"><div class="lab">⚠️ 注意</div><p>若某班每週配課總節數<strong>超過可排的節次數</strong>,系統會警告(這班根本排不下)。跑班群組的成員班級若<strong>節次表不一致</strong>,建立會被擋下。</p></div>
         <div class="cal warn"><div class="lab">⚠️ 注意</div><p>跑班群組裡的課是<strong>同一節一起上</strong>,所以<strong>同一位老師在一個群組裡只能有一筆配課</strong>。請照「這一節有哪幾位老師在上課」來建,不要照班級每班各建一筆;建了兩筆,排課前檢查會指出是哪個群組的哪位老師,修正後才能自動排課。</p></div>
         <div class="cal tip"><div class="lab">💡 大量配課</div><p>整學期配課很多時,用 Excel <strong>批次匯入配課</strong>,比一筆筆點快得多。</p></div>
@@ -937,7 +938,7 @@
 
         <div class="foot">
           <p>排課與調代課系統 · 教學組長操作手冊 · 對應 v1.7.5 · 開源免費(AGPL-3.0)· 單校自架</p>
-          <p>本手冊隨系統版本更新;截圖對應系統 v1.7.3,文字內容已更新至 v1.7.6(最後更新:2026-12-04)。</p>
+          <p>本手冊隨系統版本更新;截圖對應系統 v1.7.3,文字內容已更新至 v1.7.7(最後更新:2026-12-04)。</p>
         </div>
       </section>
 
