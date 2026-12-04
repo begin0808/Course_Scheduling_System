@@ -5,6 +5,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import Substitutions from './Substitutions.vue'
 
+// 訊息框不自動關閉:自動關閉的計時器會在測試環境拆掉後才觸發(window is not defined),
+// 視機器快慢時有時無(CI 上遇過)
+const NO_AUTO_CLOSE = { duration: 0 }
+
 // 調課的前端只做兩件事:把後端算好的可對調節次列出來,點一下把「對調誰、哪一節、哪一天」送回去。
 // 送錯任何一個欄位,後端都會驗到別的組合,所以這裡把送出的內容釘死。
 
@@ -84,7 +88,7 @@ function stubFetch(
 
 async function openSwap() {
   const calls = stubFetch()
-  const wrapper = mount({ render: () => h(NMessageProvider, () => h(Substitutions)) })
+  const wrapper = mount({ render: () => h(NMessageProvider, NO_AUTO_CLOSE, () => h(Substitutions)) })
   await flushPromises()
   await wrapper.find('[data-testid="sub-handle"]').trigger('click')
   await flushPromises()
@@ -97,7 +101,7 @@ async function openSwap() {
 describe('調代課處理:代課的計費方式', () => {
   async function pick(leaveObj: unknown) {
     const calls = stubFetch(leaveObj, [candidate])
-    const wrapper = mount({ render: () => h(NMessageProvider, () => h(Substitutions)) })
+    const wrapper = mount({ render: () => h(NMessageProvider, NO_AUTO_CLOSE, () => h(Substitutions)) })
     await flushPromises()
     await wrapper.find('[data-testid="sub-handle"]').trigger('click')
     await flushPromises()
@@ -216,7 +220,7 @@ describe('調代課處理:代導', () => {
 
   it('沒有課的導師假單也列出來,標示待代導天數', async () => {
     stubFetch(homeroomLeave)
-    const wrapper = mount({ render: () => h(NMessageProvider, () => h(Substitutions)) })
+    const wrapper = mount({ render: () => h(NMessageProvider, NO_AUTO_CLOSE, () => h(Substitutions)) })
     await flushPromises()
     expect(wrapper.find('[data-testid="sub-leave"]').text()).toContain('待代導 2 天')
     expect(wrapper.find('[data-testid="sub-leave"]').text()).not.toContain('待處理')
@@ -242,7 +246,7 @@ describe('調代課處理:代導', () => {
       }
       return base(url, init)
     })
-    const wrapper = mount({ render: () => h(NMessageProvider, () => h(Substitutions)) })
+    const wrapper = mount({ render: () => h(NMessageProvider, NO_AUTO_CLOSE, () => h(Substitutions)) })
     await flushPromises()
     await wrapper.find('[data-testid="sub-cover-handle"]').trigger('click')
     await flushPromises()
@@ -264,7 +268,7 @@ describe('調代課處理:補登已經過去的節次', () => {
 
   it('標示待補登,按鈕寫補登;展開後說明不通知,也不能調課', async () => {
     stubFetch(pastLeave)
-    const wrapper = mount({ render: () => h(NMessageProvider, () => h(Substitutions)) })
+    const wrapper = mount({ render: () => h(NMessageProvider, NO_AUTO_CLOSE, () => h(Substitutions)) })
     await flushPromises()
     expect(wrapper.find('[data-testid="sub-status"]').text()).toBe('待補登')
     const btn = wrapper.find('[data-testid="sub-handle"]')
@@ -282,7 +286,7 @@ describe('調代課處理:補登已經過去的節次', () => {
       ...pastLeave, leave_type: 'swap_only', leave_type_label: '調課(未請假)',
     }
     stubFetch(pastSwapOnly)
-    const wrapper = mount({ render: () => h(NMessageProvider, () => h(Substitutions)) })
+    const wrapper = mount({ render: () => h(NMessageProvider, NO_AUTO_CLOSE, () => h(Substitutions)) })
     await flushPromises()
     await wrapper.find('[data-testid="sub-handle"]').trigger('click')
     await flushPromises()
@@ -295,7 +299,7 @@ describe('調代課處理:補登已經過去的節次', () => {
 
   it('還沒過的節次照舊:待處理、處理、可以調課', async () => {
     stubFetch(leave)
-    const wrapper = mount({ render: () => h(NMessageProvider, () => h(Substitutions)) })
+    const wrapper = mount({ render: () => h(NMessageProvider, NO_AUTO_CLOSE, () => h(Substitutions)) })
     await flushPromises()
     expect(wrapper.find('[data-testid="sub-status"]').text()).toBe('待處理')
     await wrapper.find('[data-testid="sub-handle"]').trigger('click')
@@ -316,7 +320,7 @@ describe('調代課處理:修改計費方式', () => {
 
   // 這張假單已經結束、都處理完,預設收起來(v1.7.6);打開才看得到
   async function mountShown() {
-    const wrapper = mount({ render: () => h(NMessageProvider, () => h(Substitutions)) })
+    const wrapper = mount({ render: () => h(NMessageProvider, NO_AUTO_CLOSE, () => h(Substitutions)) })
     await flushPromises()
     const vm = wrapper.findComponent(Substitutions).vm as unknown as { hideDone: boolean }
     vm.hideDone = false
@@ -370,7 +374,7 @@ describe('調代課處理:沒有請假的調課', () => {
 
   it('只能調課:直接列出可對調節次,沒有代課推薦、併班、自習,也不能整批指派', async () => {
     const calls = stubFetch(swapOnly)
-    const wrapper = mount({ render: () => h(NMessageProvider, () => h(Substitutions)) })
+    const wrapper = mount({ render: () => h(NMessageProvider, NO_AUTO_CLOSE, () => h(Substitutions)) })
     await flushPromises()
     expect(wrapper.find('[data-testid="sub-leave"]').text()).toContain('調課(未請假)')
     expect(wrapper.find('[data-testid="sub-batch-open"]').exists()).toBe(false)
@@ -387,7 +391,7 @@ describe('調代課處理:沒有請假的調課', () => {
 
   it('一般假單照舊:有整批指派,沒有「取消這筆調課」', async () => {
     stubFetch({ ...swapOnly, leave_type: 'sick', leave_type_label: '病假' })
-    const wrapper = mount({ render: () => h(NMessageProvider, () => h(Substitutions)) })
+    const wrapper = mount({ render: () => h(NMessageProvider, NO_AUTO_CLOSE, () => h(Substitutions)) })
     await flushPromises()
     expect(wrapper.find('[data-testid="sub-batch-open"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="sub-cancel-swap"]').exists()).toBe(false)
@@ -405,7 +409,7 @@ describe('調代課處理:打名字找代課老師', () => {
 
   async function open() {
     const calls = stubFetch(leave, [candidate, lin], [zhou])
-    const wrapper = mount({ render: () => h(NMessageProvider, () => h(Substitutions)) })
+    const wrapper = mount({ render: () => h(NMessageProvider, NO_AUTO_CLOSE, () => h(Substitutions)) })
     await flushPromises()
     await wrapper.find('[data-testid="sub-handle"]').trigger('click')
     await flushPromises()
@@ -461,7 +465,7 @@ describe('調代課處理:打名字找代課老師', () => {
 describe('調代課處理:併班名單與頁面長度', () => {
   async function openPanel(extra: Record<string, Reply> = {}, candidates: unknown[] = [candidate]) {
     const calls = stubFetch(leave, candidates, [], extra)
-    const wrapper = mount({ render: () => h(NMessageProvider, () => h(Substitutions)) })
+    const wrapper = mount({ render: () => h(NMessageProvider, NO_AUTO_CLOSE, () => h(Substitutions)) })
     await flushPromises()
     await wrapper.find('[data-testid="sub-handle"]').trigger('click')
     await flushPromises()
@@ -555,7 +559,7 @@ describe('調代課處理:收起已結束、都處理完的假單', () => {
   }
 
   async function names() {
-    const wrapper = mount({ render: () => h(NMessageProvider, () => h(Substitutions)) })
+    const wrapper = mount({ render: () => h(NMessageProvider, NO_AUTO_CLOSE, () => h(Substitutions)) })
     await flushPromises()
     return { wrapper, shown: () => wrapper.findAll('[data-testid="sub-leave"]').map((c) => c.text()) }
   }
