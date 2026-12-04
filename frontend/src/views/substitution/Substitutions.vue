@@ -10,7 +10,7 @@ import { assignCover, clearCover, getCoverOptions, openCoverSlips } from '@/api/
 import type { CoverOption } from '@/api/homeroomCovers'
 import { cancelLeave, createSwapRequest, getDayPeriods, listLeaves } from '@/api/leaves'
 import type { AffectedPeriod, DayPeriod, HomeroomCover, LeaveRequest } from '@/api/leaves'
-import { listSemesters, defaultSemester } from '@/api/semesters'
+import { listSemesters, defaultSemester, todayIso } from '@/api/semesters'
 import type { SemesterPick } from '@/api/semesters'
 import { listTeachers } from '@/api/basedata'
 import type { Teacher } from '@/api/basedata'
@@ -55,6 +55,16 @@ const blockedShown = ref<Set<number>>(new Set())
 // 併班(v1.3.5):這一節正在上自己班的老師;選一位,把請假老師的班併過去
 const mergeOpen = ref(false)
 const mergeOptions = ref<MergeOption[] | null>(null)
+const loadingMerge = ref(false)
+// 名單載入失敗(v1.7.6):先前沒接錯誤,失敗時畫面一片空白,組長以為「沒有老師」
+const loadError = ref('')
+// 代課名單先列前幾位(v1.7.6,組長回報「頁面有夠長」);其他按「顯示全部」或直接打名字找
+const CANDIDATE_PAGE = 8
+const showAllCandidates = ref(false)
+// 已結束而且都處理完的假單先收起來(v1.7.6):整學期的假單一直累積,越到學期末越長
+const hideDone = ref(true)
+// 這次打開頁面處理過的假單:處理完最後一節不要當場消失(組長會以為沒存到)
+const touchedLeaveIds = ref<Set<number>>(new Set())
 const SWAP_WEEK_OPTIONS = [
   { label: '本週與下週', value: 2 },
   { label: '往後共 3 週', value: 3 },
@@ -84,9 +94,37 @@ function shortDate(iso: string): string {
 const semesterOptions = computed(() => semesters.value.map((s) => ({ label: s.label, value: s.id })))
 
 // 只顯示有節次或有代導的假單(已銷假的收起來)
-const activeLeaves = computed(() =>
+const registeredLeaves = computed(() =>
   leaves.value.filter((l) => l.status === 'registered'
     && (l.affected_count > 0 || l.homeroom_covers.length > 0)))
+
+// 這張假單的最後一天:調課補課、三角調課在請假之後,補完才算結束
+function lastDayOf(l: LeaveRequest): string {
+  const days = [l.end_date]
+  for (const p of l.affected_periods) {
+    if (p.status === 'cancelled') continue
+    if (p.swap_date) days.push(p.swap_date)
+    if (p.tri_date) days.push(p.tri_date)
+  }
+  return days.sort()[days.length - 1]
+}
+
+// 已結束(最後一天在今天以前)而且沒有待處理節次、待代導 → 收起來
+function isDone(l: LeaveRequest, today: string): boolean {
+  return l.pending_count === 0 && l.cover_pending_count === 0 && lastDayOf(l) < today
+    && !touchedLeaveIds.value.has(l.id)
+}
+
+const doneCount = computed(() => {
+  const today = todayIso()
+  return registeredLeaves.value.filter((l) => isDone(l, today)).length
+})
+
+const activeLeaves = computed(() => {
+  if (!hideDone.value) return registeredLeaves.value
+  const today = todayIso()
+  return registeredLeaves.value.filter((l) => !isDone(l, today))
+})
 
 // 沒有請假的調課(v1.4.5):只能選調課,不產生代導,不出現在請假登記
 function isSwapOnly(l: LeaveRequest | undefined): boolean {
@@ -118,6 +156,7 @@ function resetSwap() {
   blockedShown.value = new Set()
   mergeOpen.value = false
   mergeOptions.value = null
+  loadError.value = ''
 }
 
 /** 這位老師目前要顯示的節次:有同班的就先只列同班,其他班等組長展開 */
@@ -173,8 +212,10 @@ async function openPeriod(p: AffectedPeriod) {
     return
   }
   openId.value = p.id
+  touch(leaveOf(p)?.id)
   rec.value = null
   pickTeacherId.value = null
+  showAllCandidates.value = false
   resetSwap()
   // 沒有請假的調課只能調課:不必算代課推薦,直接列出可對調節次
   if (isSwapOnly(leaveOf(p))) {
@@ -187,15 +228,25 @@ async function openPeriod(p: AffectedPeriod) {
   loadingRec.value = true
   try {
     rec.value = await getRecommendations(p.id)
+  } catch (e) {
+    showLoadError(e)
   } finally {
     loadingRec.value = false
   }
+}
+
+function showLoadError(e: unknown) {
+  loadError.value = (e as ApiError).message || '連線失敗'
 }
 
 // 事假請人代課由請假教師自付,其餘由學校經費支應(與後端預設一致;學校規定不一,可改)
 function defaultFunding(l: LeaveRequest | undefined): string {
   if (!l) return ''
   return l.leave_type === 'personal' ? '自費代課' : '公費代課'
+}
+
+function touch(leaveId: number | undefined) {
+  if (leaveId !== undefined) touchedLeaveIds.value.add(leaveId)
 }
 
 function leaveOf(p: AffectedPeriod): LeaveRequest | undefined {
@@ -311,6 +362,7 @@ function swapTeacherOptions(l: LeaveRequest) {
 
 async function loadSwap(p: AffectedPeriod) {
   loadingSwap.value = true
+  loadError.value = ''
   const start = swapStart.value === null ? null : isoOf(swapStart.value)
   try {
     if (swapMode.value === 'triangle') {
@@ -319,6 +371,8 @@ async function loadSwap(p: AffectedPeriod) {
     } else {
       swap.value = await getSwapOptions(p.id, swapTeacherId.value, swapWeeks.value, start)
     }
+  } catch (e) {
+    showLoadError(e)
   } finally {
     loadingSwap.value = false
   }
@@ -362,11 +416,26 @@ async function toggleSwap(p: AffectedPeriod) {
   if (swapOpen.value && !swap.value) await loadSwap(p)
 }
 
+// 回到代課名單(調課、併班收起來)
+function showSubstitute() {
+  swapOpen.value = false
+  mergeOpen.value = false
+  loadError.value = ''
+}
+
 async function toggleMerge(p: AffectedPeriod) {
   mergeOpen.value = !mergeOpen.value
   swapOpen.value = false
+  loadError.value = ''
   if (mergeOpen.value && !mergeOptions.value) {
-    mergeOptions.value = (await getMergeOptions(p.id)).options
+    loadingMerge.value = true
+    try {
+      mergeOptions.value = (await getMergeOptions(p.id)).options
+    } catch (e) {
+      showLoadError(e)
+    } finally {
+      loadingMerge.value = false
+    }
   }
 }
 
@@ -592,6 +661,7 @@ const coverSelectOptions = computed(() => {
 })
 
 async function openCover(c: HomeroomCover) {
+  touch(leaves.value.find((l) => l.homeroom_covers.some((x) => x.id === c.id))?.id)
   if (coverOpenId.value === c.id) {
     coverOpenId.value = null
     return
@@ -718,6 +788,15 @@ function matchTeacherName(pattern: string, option: SelectOption): boolean {
 const pickedCandidate = computed<Candidate | null>(() =>
   rec.value?.candidates.find((c) => c.teacher_id === pickTeacherId.value) ?? null)
 
+const shownCandidates = computed<Candidate[]>(() => {
+  if (pickedCandidate.value) return [pickedCandidate.value]
+  const all = rec.value?.candidates ?? []
+  return showAllCandidates.value ? all : all.slice(0, CANDIDATE_PAGE)
+})
+
+const hiddenCandidateCount = computed(() =>
+  pickedCandidate.value ? 0 : (rec.value?.candidates.length ?? 0) - shownCandidates.value.length)
+
 function candidateTagType(c: Candidate): string {
   if (c.same_subject) return 'success'
   if (c.at_school_that_day) return 'info'
@@ -739,6 +818,10 @@ function candidateTagType(c: Candidate): string {
         <n-button v-if="sid" type="primary" ghost data-testid="sub-new-swap" @click="openNewSwap">
           新增調課(未請假)
         </n-button>
+        <n-space v-if="sid && doneCount" align="center" size="small" data-testid="sub-hide-done">
+          <n-switch v-model:value="hideDone" size="small" />
+          <n-text depth="3">收起已結束、都處理完的假單({{ doneCount }} 張)</n-text>
+        </n-space>
       </n-space>
 
       <n-empty v-if="!sid" description="請先建立學期" />
@@ -866,9 +949,48 @@ function candidateTagType(c: Candidate): string {
                     這一節已經過了:補登後直接列入代課鐘點統計,不會通知老師。
                     補登後就不能再修改或撤回,請確認後再按。
                   </n-alert>
+                  <n-space v-if="!isSwapOnly(l)" size="small" data-testid="sub-actions">
+                    <!-- 處理方式放最上面(v1.7.6):先前排在代課名單下面,要捲很久才看得到 -->
+                    <n-text depth="3">處理方式:</n-text>
+                    <n-button
+                      size="tiny" :type="!swapOpen && !mergeOpen ? 'primary' : 'default'"
+                      data-testid="sub-substitute" @click="showSubstitute"
+                    >
+                      代課
+                    </n-button>
+                    <!-- 調課要安排之後的補課節次,已經過去的節次無法補登調課 -->
+                    <n-button
+                      v-if="!p.is_past"
+                      size="tiny" :type="swapOpen ? 'primary' : 'default'"
+                      data-testid="sub-swap" @click="toggleSwap(p)"
+                    >
+                      調課
+                    </n-button>
+                    <n-button
+                      size="tiny" :type="mergeOpen ? 'primary' : 'default'"
+                      data-testid="sub-merge" @click="toggleMerge(p)"
+                    >
+                      併班
+                    </n-button>
+                    <n-button
+                      size="tiny" data-testid="sub-selfstudy" @click="assign(p, 'self_study')"
+                    >
+                      自習
+                    </n-button>
+                    <n-button size="tiny" data-testid="sub-cancel" @click="assign(p, 'cancel')">
+                      不處理
+                    </n-button>
+                  </n-space>
+                  <n-alert
+                    v-if="loadError" type="error" :bordered="false" data-testid="sub-load-error"
+                  >
+                    名單載入失敗:{{ loadError }}。請重新整理頁面再試一次;一直失敗的話,
+                    請把這段訊息告訴系統管理者。
+                  </n-alert>
                   <n-text v-if="loadingRec" depth="3">計算可代教師中…</n-text>
 
-                  <template v-else-if="rec && !isSwapOnly(l)">
+                  <!-- 選了調課或併班,就只看那一塊;再按一次回到代課名單 -->
+                  <template v-else-if="rec && !isSwapOnly(l) && !swapOpen && !mergeOpen">
                     <n-select
                       v-if="rec.candidates.length || rec.blocked.length"
                       v-model:value="pickTeacherId" :options="pickOptions(rec)"
@@ -896,7 +1018,7 @@ function candidateTagType(c: Candidate): string {
                         />
                       </n-space>
                       <div
-                        v-for="c in pickedCandidate ? [pickedCandidate] : rec.candidates"
+                        v-for="c in shownCandidates"
                         :key="c.teacher_id" data-testid="sub-candidate"
                       >
                         <n-space align="center" :wrap="false">
@@ -911,34 +1033,14 @@ function candidateTagType(c: Candidate): string {
                           </n-tag>
                         </n-space>
                       </div>
+                      <n-button
+                        v-if="hiddenCandidateCount > 0" size="small" quaternary
+                        data-testid="sub-show-all" @click="showAllCandidates = true"
+                      >
+                        顯示全部(還有 {{ hiddenCandidateCount }} 位)
+                      </n-button>
                     </template>
                   </template>
-
-                  <n-space v-if="!isSwapOnly(l)" size="small" style="margin-top: 8px">
-                    <n-text depth="3">或改採:</n-text>
-                    <!-- 調課要安排之後的補課節次,已經過去的節次無法補登調課 -->
-                    <n-button
-                      v-if="!p.is_past"
-                      size="tiny" :type="swapOpen ? 'primary' : 'default'"
-                      data-testid="sub-swap" @click="toggleSwap(p)"
-                    >
-                      調課
-                    </n-button>
-                    <n-button
-                      size="tiny" :type="mergeOpen ? 'primary' : 'default'"
-                      data-testid="sub-merge" @click="toggleMerge(p)"
-                    >
-                      併班
-                    </n-button>
-                    <n-button
-                      size="tiny" data-testid="sub-selfstudy" @click="assign(p, 'self_study')"
-                    >
-                      自習
-                    </n-button>
-                    <n-button size="tiny" data-testid="sub-cancel" @click="assign(p, 'cancel')">
-                      不處理
-                    </n-button>
-                  </n-space>
 
                   <!-- 併班:把這班併到這一節正在上課的老師那裡一起上(v1.3.5) -->
                   <div v-if="mergeOpen" class="swap" data-testid="sub-merge-panel">
@@ -946,20 +1048,29 @@ function candidateTagType(c: Candidate): string {
                       併班 = 把 {{ p.class_names }} 併到這一節正在上課的老師班上一起上(不另計代課鐘點)。
                       同年級的排前面;沒有課的老師請用上面的「代課」。
                     </n-text>
-                    <n-text v-if="mergeOptions && !mergeOptions.length" depth="3" data-testid="sub-merge-empty">
-                      這一節沒有其他老師在上課,無法併班;可改用代課或自習。
+                    <n-text v-if="loadingMerge" depth="3">找這一節在上課的老師中…</n-text>
+                    <n-text
+                      v-else-if="mergeOptions && !mergeOptions.some((o) => !o.blocked_reason)"
+                      depth="3" data-testid="sub-merge-empty"
+                    >
+                      {{ mergeOptions.length
+                        ? '這一節在上課的老師都不能併班(原因寫在名字後面);可改用代課或自習。'
+                        : '這一節沒有其他老師在上課,無法併班;可改用代課或自習。' }}
                     </n-text>
                     <div v-for="o in mergeOptions ?? []" :key="`${o.teacher_id}-${o.class_names}`" class="swap-partner">
                       <n-space align="center" size="small">
                         <n-button
                           size="small" type="primary" ghost data-testid="sub-merge-pick"
-                          @click="assignMerge(p, o)"
+                          :disabled="!!o.blocked_reason" @click="assignMerge(p, o)"
                         >
                           併到 {{ o.teacher_name }}({{ o.class_names }})
                         </n-button>
                         <n-text>{{ o.subject_name }}</n-text>
                         <n-tag v-if="o.same_grade" size="small" type="success">同年級</n-tag>
                         <n-tag v-if="o.same_subject" size="small" type="info">同科目</n-tag>
+                        <n-text v-if="o.blocked_reason" type="error" data-testid="sub-merge-blocked">
+                          {{ o.blocked_reason }}
+                        </n-text>
                       </n-space>
                     </div>
                   </div>

@@ -81,6 +81,8 @@ test('假別登錯:改成公假時提醒計費方式不會跟著變;已經上過
     await page.goto('/substitutions')
     await page.locator('.n-base-selection').first().click()
     await page.locator('.n-base-select-option', { hasText: `${YEAR} 學年度第 1 學期` }).click()
+    // 已經上過、都處理完的假單預設收起來(v1.7.6),打開開關才看得到
+    await page.getByTestId('sub-hide-done').locator('.n-switch').click()
     const sub = page.getByTestId('sub-leave').filter({ hasText: '改假王師' })
     await expect(sub).toContainText('公假')
     await expect(sub.getByTestId('sub-handler')).toHaveText(

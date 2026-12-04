@@ -38,6 +38,7 @@ class MergeOptionOut(BaseModel):
     subject_name: str
     same_grade: bool
     same_subject: bool
+    blocked_reason: str = ""  # 不能併過去的原因(v1.7.6);空 = 可以選
 
 
 class MergeOptionsOut(BaseModel):

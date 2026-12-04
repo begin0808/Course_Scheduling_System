@@ -166,6 +166,8 @@ class MergeOption:
     subject_name: str
     same_grade: bool
     same_subject: bool
+    # 不能併過去的原因(v1.7.6);空字串 = 可以選。先前直接略過不列,名單空了組長不知道為什麼
+    blocked_reason: str = ""
 
 
 def merge_options(
@@ -176,8 +178,8 @@ def merge_options(
 ) -> list[MergeOption]:
     """併班:這一節**正在上自己班**的老師,把請假老師的班併過去一起上(v1.3.5 使用者定案)。
 
-    空堂老師請用代課,不列在這裡;同一堂課的協同教師也不列(不是「併到他班」)。
-    排序:同年級優先、同科目其次。
+    空堂老師請用代課,不列在這裡。排序:能選的在前,再來同年級、同科目。
+    當天也請假、和請假老師同一堂課(協同)的老師照樣列出,寫明不能選的原因(v1.7.6)。
     """
     av = availability or Availability(db, affected.semester_id)
     slot = av.slot_of(affected)
@@ -192,16 +194,18 @@ def merge_options(
         if (teacher_id, a_id) in seen or teacher_id == absent_teacher_id:
             continue
         seen.add((teacher_id, a_id))
-        if a_id == affected.course_assignment_id:
-            continue
         teacher = db.get(Teacher, teacher_id)
         if teacher is None or not teacher.is_active:
-            continue
-        if av.on_leave(teacher_id, affected.date, slot):
             continue
         a = db.get(CourseAssignment, a_id)
         if a is None:
             continue
+        if av.on_leave(teacher_id, affected.date, slot):
+            reason = "當天也請假"
+        elif a_id == affected.course_assignment_id:
+            reason = "同一堂課的協同老師"
+        else:
+            reason = ""
         classes = [m.class_unit for m in a.scheduling_unit.members]
         subject = db.get(Subject, a.subject_id)
         subject_name = subject.name if subject else ""
@@ -210,6 +214,8 @@ def merge_options(
             class_names="、".join(c.name for c in classes), subject_name=subject_name,
             same_grade=bool(grades & {c.grade for c in classes}),
             same_subject=subject_name == affected.subject_name,
+            blocked_reason=reason,
         ))
-    out.sort(key=lambda o: (not o.same_grade, not o.same_subject, o.class_names, o.teacher_name))
+    out.sort(key=lambda o: (bool(o.blocked_reason), not o.same_grade, not o.same_subject,
+                            o.class_names, o.teacher_name))
     return out
