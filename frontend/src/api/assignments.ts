@@ -103,6 +103,47 @@ export const teacherLoad = (semesterId: number) =>
 export const classLoad = (semesterId: number) =>
   apiGet<ClassLoad[]>(`/assignments/class-load?semester_id=${semesterId}`)
 
+// ── 超鐘點明細與畢業試算(v1.7.7):年級由高到低、同一班先標滿 ──
+export interface OvertimeItem {
+  assignment_id: number
+  class_label: string
+  subject_name: string
+  periods: number
+  overtime_periods: number
+  graduating: boolean
+}
+export interface TeacherOvertime {
+  teacher_id: number
+  name: string
+  target: number
+  assigned: number
+  overtime: number
+  after_graduation: number
+  items: OvertimeItem[]
+}
+export interface GradeOption {
+  key: string
+  label: string
+  graduating_default: boolean
+}
+export interface OvertimeReport {
+  tutoring: boolean
+  grades: GradeOption[]
+  graduating: string[]
+  teachers: TeacherOvertime[]
+}
+/** graduating 不給 = 用預設(各學制最高年級);給空陣列 = 不選任何年級 */
+export function overtimeQuery(semesterId: number, graduating?: string[]): string {
+  const p = new URLSearchParams({ semester_id: String(semesterId) })
+  if (graduating !== undefined) {
+    if (graduating.length === 0) p.append('graduating', '')
+    for (const g of graduating) p.append('graduating', g)
+  }
+  return p.toString()
+}
+export const getOvertime = (semesterId: number, graduating?: string[]) =>
+  apiGet<OvertimeReport>(`/assignments/overtime?${overtimeQuery(semesterId, graduating)}`)
+
 // ── 排課相關的校務設定(管理員)──
 export interface SchedulingSettings {
   /** 超鐘點上限(節):教師配課最多可超出應授節數幾節。0 = 不限制 */

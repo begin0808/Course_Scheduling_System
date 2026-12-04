@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="排課與調代課系統 v1.7.6 的完整功能清單:基礎資料、配課、手動與自動排課、發布查詢、調代課、匯出、系統管理與部署,以及目前的限制與規劃中的功能。">
+<meta name="description" content="排課與調代課系統 v1.7.7 的完整功能清單:基礎資料、配課、手動與自動排課、發布查詢、調代課、匯出、系統管理與部署,以及目前的限制與規劃中的功能。">
 <title>功能總覽 · 排課與調代課系統</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>📋</text></svg>">
 <style>
@@ -90,7 +90,7 @@
 <header>
   <div class="eyebrow">FEATURE OVERVIEW</div>
   <h1>排課與調代課系統 · 功能總覽</h1>
-  <p class="lead">目前最新版 <b>v1.7.6</b>(2026-12-04)已經具備的全部功能,依「一個學期的工作流程」整理。每項功能的操作步驟請見<a href="index.html">教學組長操作手冊</a>;各版變更細節見 <a href="https://github.com/begin0808/Course_Scheduling_System/blob/main/CHANGELOG.md">CHANGELOG</a>。遇到問題或有建議,歡迎<a href="#feedback">加入 LINE 社群、寫信或到 GitHub Issues 回報</a>。</p>
+  <p class="lead">目前最新版 <b>v1.7.7</b>(2026-12-04)已經具備的全部功能,依「一個學期的工作流程」整理。每項功能的操作步驟請見<a href="index.html">教學組長操作手冊</a>;各版變更細節見 <a href="https://github.com/begin0808/Course_Scheduling_System/blob/main/CHANGELOG.md">CHANGELOG</a>。遇到問題或有建議,歡迎<a href="#feedback">加入 LINE 社群、寫信或到 GitHub Issues 回報</a>。</p>
   <div class="meta">
     <span class="chip">單校自架 · 資料不出校</span>
     <span class="chip">開源免費(AGPL-3.0)</span>
@@ -165,6 +165,7 @@
   <tr><td>單雙週組</td><td>同一節單週、雙週輪流上兩門課(例:701 週一三四節單週生科、雙週資科;702 反過來)。一組一個班,單週、雙週各一筆,節數與連堂相同。學期第一週為單週、之後固定輪流;隔週的課鐘點算一半。</td><td class="ver">v1.3.0</td></tr>
   <tr><td>即時鐘點側欄</td><td>每位教師「配課節數 vs 應授鐘點」,超鐘點紅字標示(如 +2)。</td><td class="ver">v1.0</td></tr>
   <tr><td>超鐘點上限</td><td>配課超過「應授 + N 節」時擋下並指名(N 預設 8,0 表示不限制;沒填基本鐘點的教師不受限)。</td><td class="ver">v1.2.0</td></tr>
+  <tr><td>超鐘點明細與畢業試算</td><td>每位超鐘點的老師標在哪一班、哪一科、幾節:年級高的班先標(離畢業越近越先),同一班先標滿再換下一班。選畢業的年級,寫出畢業後每週還有幾節超鐘點;可匯出 Excel。只依配課算,不算金額。</td><td class="ver">v1.7.7</td></tr>
   <tr><td>班級負荷警告</td><td>某班每週配課總節數超過可排節次時警告。</td><td class="ver">v1.0</td></tr>
 </table></div>
 
@@ -281,7 +282,7 @@
   <div class="card"><b>HTTPS</b><span>設定網域即自動申請憑證(Caddy);未設定時為校內 HTTP。</span></div>
   <div class="card"><b>資料不出校</b><span>單校自架,不連任何雲端服務;唯一的對外連線是每天一次的版本查詢,可關閉。</span></div>
 </div>
-<div class="note good">每一版發布前都經過:後端 868 項、前端 113 項、端對端 68 項自動測試(對真實 Docker 全棧),合併與標籤兩輪 CI,以及用正式映像在全新環境的實測。</div>
+<div class="note good">每一版發布前都經過:後端 877 項、前端 116 項、端對端 69 項自動測試(對真實 Docker 全棧),合併與標籤兩輪 CI,以及用正式映像在全新環境的實測。</div>
 
 <h2 id="limits"><span class="no">14</span>目前的限制</h2>
 <p class="intro">已知、尚未處理的部分。多數有變通做法(見手冊 FAQ)。</p>
@@ -289,7 +290,7 @@
   <tr><th>項目</th><th>現況與變通</th></tr>
   <tr><td>跑班群組＋單雙週<span class="tag limit">未做</span></td><td>單雙週組只支援一個班的兩門課;「單週社團、雙週班會」這類整個群組隔週輪流尚未支援。</td></tr>
   <tr><td>匯入配課的單雙週<span class="tag limit">未做</span></td><td>Excel 匯入配課還不能設定單雙週,請匯入後在畫面上組成單雙週組。</td></tr>
-  <tr><td>兼課、輔導費月結<span class="tag plan">待討論</span></td><td>月結只有代課;超鐘點(兼課)與課後輔導「當月實際上了幾節」需要學校停課日資料,尚未提供。</td></tr>
+  <tr><td>兼課、輔導費月結<span class="tag plan">待討論</span></td><td>月結只有代課;超鐘點已可看標在哪幾節與畢業後每週剩幾節(v1.7.7),但兼課與課後輔導「當月實際上了幾節」尚未提供。</td></tr>
   <tr><td>鐘點費金額<span class="tag limit">不做</span></td><td>系統只算節數與天數,金額由學校依規定計算。</td></tr>
   <tr><td>跑班格子的顯示<span class="tag limit">限制</span></td><td>班級課表與匯出的同一格若是跑班群組(多門課同時),只顯示其中一門。</td></tr>
   <tr><td>配課清單的場地欄<span class="tag limit">限制</span></td><td>指定了特定場地的配課,清單的「場地」欄仍只顯示類型需求。</td></tr>
@@ -345,6 +346,7 @@
   <tr><td>v1.4.12</td><td class="ver">2026-11-06</td><td>調課可以從較早的週開始找(提早請假先補課);換不了的節次寫出原因;代導半天改以「次」計</td></tr>
   <tr><td>v1.4.13</td><td class="ver">2026-11-09</td><td>修正:跑班群組在班級課表(與匯出)只顯示其中一位老師</td></tr>
   <tr><td>v1.4.14</td><td class="ver">2026-11-10</td><td>全校教師週總表:老師為欄、日期 × 節次為列,標出這週的調代課(列印與 Excel,可一次 1~4 週)</td></tr>
+  <tr><td>v1.7.7</td><td class="ver">2026-12-04</td><td>超鐘點明細與畢業試算:年級高的班先標、同一班先標滿,選畢業的年級看畢業後每週還有幾節超鐘點,可匯出 Excel</td></tr>
   <tr><td>v1.7.6</td><td class="ver">2026-12-04</td><td>調代課處理頁面變短:已結束且處理完的假單收起來、處理方式移到最上面、代課名單先列 8 位;併班名單寫出不能選的老師與原因;名單載入失敗時寫出錯誤</td></tr>
   <tr><td>v1.7.5</td><td class="ver">2026-12-03</td><td>代課、調課也避開教師的不可排時段:兼課老師不在學校的時段不會再被找來代課或換課;補登過去的節次不受影響</td></tr>
   <tr><td>v1.7.4</td><td class="ver">2026-12-03</td><td>代課可以直接打老師的名字找人(老師多時不必捲清單);這一節不能代的老師也列出來並寫出原因</td></tr>
@@ -375,7 +377,7 @@
 </div>
 <div class="note good">回報問題時附上<b>系統版本</b>(選單底部)、<b>操作步驟</b>和<b>畫面截圖</b>,會更快找到原因;截圖請先遮住老師姓名等個人資料。</div>
 
-<footer>排課與調代課系統 · 功能總覽 · 對應 v1.7.6 · 開源免費(AGPL-3.0)· 單校自架<br>開發者:國立南大附中 李佳恩老師 · <a href="mailto:begin0808@gmail.com">begin0808@gmail.com</a></footer>
+<footer>排課與調代課系統 · 功能總覽 · 對應 v1.7.7 · 開源免費(AGPL-3.0)· 單校自架<br>開發者:國立南大附中 李佳恩老師 · <a href="mailto:begin0808@gmail.com">begin0808@gmail.com</a></footer>
 </div>
 </body>
 </html>

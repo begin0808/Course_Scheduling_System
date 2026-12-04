@@ -129,3 +129,36 @@ class ClassLoad(BaseModel):
     assigned: int        # 該班每週配課總節數
     capacity: int        # 可排節次數(regular slots)
     over_capacity: bool  # assigned > capacity
+
+
+# ── 超鐘點明細與畢業試算(v1.7.7)──────────
+class OvertimeItemOut(BaseModel):
+    assignment_id: int
+    class_label: str
+    subject_name: str
+    periods: float           # 這筆配課每週節數(單雙週算一半)
+    overtime_periods: float  # 其中標為超鐘點的節數
+    graduating: bool         # 是否為試算畢業的班級
+
+
+class TeacherOvertimeOut(BaseModel):
+    teacher_id: int
+    name: str
+    target: int
+    assigned: float
+    overtime: float
+    after_graduation: float  # 選定年級畢業後,每週還剩幾節超鐘點
+    items: list[OvertimeItemOut]
+
+
+class GradeOptionOut(BaseModel):
+    key: str                 # 「學制-年級」,例如 junior_high-9
+    label: str
+    graduating_default: bool  # 該學制最高的年級
+
+
+class OvertimeReportOut(BaseModel):
+    tutoring: bool
+    grades: list[GradeOptionOut]
+    graduating: list[str]
+    teachers: list[TeacherOvertimeOut]

@@ -8,10 +8,13 @@ import type { ApiError } from '@/api/client'
 import {
   WEEK_LABELS, createAlternate, createAssignment, createGroup, deleteAssignment, deleteGroup,
   listAlternates, listAssignments, listGroups, updateAssignment, teacherLoad, classLoad,
+  getOvertime, overtimeQuery,
 } from '@/api/assignments'
 import type {
-  Assignment, AssignmentPayload, ClassLoad, SchedulingUnit, TeacherLoad, WeekParity,
+  Assignment, AssignmentPayload, ClassLoad, OvertimeReport, SchedulingUnit, TeacherLoad,
+  TeacherOvertime, WeekParity,
 } from '@/api/assignments'
+import { download } from '@/api/exports'
 import { listClassUnits, listRooms, listSubjects, listTeachers, ROOM_TYPE_LABELS } from '@/api/basedata'
 import type { ClassUnit, Room, Subject, Teacher } from '@/api/basedata'
 import { listSemesters, defaultSemester } from '@/api/semesters'
@@ -97,6 +100,52 @@ function loadTagText(l: TeacherLoad): string {
       : `+${num(l.delta)} 超鐘點`
   }
   return l.delta < 0 ? `${num(l.delta)} 不足` : '剛好'
+}
+
+// ── 超鐘點明細與畢業試算(v1.7.7)──
+const otShow = ref(false)
+const otLoading = ref(false)
+const otReport = ref<OvertimeReport | null>(null)
+const otGrad = ref<string[]>([])
+const otError = ref('')
+const otGradeOptions = computed(() =>
+  (otReport.value?.grades ?? []).map((g) => ({ label: g.label, value: g.key })))
+
+async function loadOvertime(graduating?: string[]) {
+  if (!sid.value) return
+  otLoading.value = true
+  otError.value = ''
+  try {
+    otReport.value = await getOvertime(sid.value, graduating)
+    otGrad.value = otReport.value.graduating
+  } catch (e) {
+    otError.value = (e as ApiError).message || '載入失敗'
+  } finally {
+    otLoading.value = false
+  }
+}
+async function openOvertime() {
+  otShow.value = true
+  otReport.value = null
+  await loadOvertime()
+}
+function onGradChange(v: string[]) {
+  otGrad.value = v
+  void loadOvertime(v)
+}
+function otMarks(t: TeacherOvertime): string {
+  return t.items
+    .map((i) => `${i.class_label} ${i.subject_name} ${num(i.overtime_periods)} 節${i.graduating ? '(畢業班)' : ''}`)
+    .join('、')
+}
+async function exportOvertime() {
+  if (!sid.value) return
+  try {
+    await download(
+      `/assignments/overtime/export?${overtimeQuery(sid.value, otGrad.value)}`, '超鐘點明細.xlsx')
+  } catch (e) {
+    message.error((e as Error).message)
+  }
 }
 
 // ── 配課 modal ──
@@ -383,6 +432,11 @@ function blockLabel(a: Assignment): string {
       <!-- 側欄:鐘點統計 -->
       <div class="sidebar">
         <n-card :title="tutoring ? '教師輔導節數' : '教師鐘點'" size="small" data-testid="teacher-load">
+          <template v-if="!tutoring && loads.some((l) => l.delta > 0)" #header-extra>
+            <n-button size="tiny" data-testid="overtime-open" @click="openOvertime">
+              超鐘點明細
+            </n-button>
+          </template>
           <n-empty v-if="loads.length === 0" description="尚無教師" size="small" />
           <template v-else-if="tutoring">
             <n-text depth="3" style="font-size: 12px; display: block; margin-bottom: 4px">
@@ -424,6 +478,61 @@ function blockLabel(a: Assignment): string {
         </n-card>
       </div>
     </div>
+
+    <!-- 超鐘點明細與畢業試算(v1.7.7) -->
+    <n-modal
+      v-model:show="otShow" preset="card" title="超鐘點明細與畢業試算"
+      style="max-width: 860px" data-testid="overtime-modal"
+    >
+      <n-space vertical>
+        <n-text depth="3" style="font-size: 13px">
+          超鐘點先標在年級高的班(離畢業越近越先),同一班先標滿再換下一班;只依配課算,不算金額。
+          選畢業的年級,可以看到畢業後每位老師每週還有幾節超鐘點。
+        </n-text>
+        <n-space align="center">
+          <n-text>畢業的年級</n-text>
+          <n-select
+            :value="otGrad" :options="otGradeOptions" multiple clearable
+            placeholder="不試算畢業" style="min-width: 320px" data-testid="overtime-grad"
+            @update:value="onGradChange"
+          />
+          <n-button data-testid="overtime-export" :disabled="!otReport" @click="exportOvertime">
+            匯出 Excel
+          </n-button>
+        </n-space>
+        <n-alert v-if="otError" type="error" :show-icon="false" data-testid="overtime-error">
+          超鐘點明細載入失敗:{{ otError }}
+        </n-alert>
+        <n-text v-else-if="otLoading && !otReport" depth="3">載入中…</n-text>
+        <n-empty
+          v-else-if="otReport && otReport.teachers.length === 0"
+          description="目前沒有超鐘點的老師(沒填基本鐘點的老師不列)" size="small"
+        />
+        <table v-else-if="otReport" class="data-table compact" data-testid="overtime-table">
+          <thead>
+            <tr>
+              <th>教師</th><th>應授</th><th>已配</th><th>超鐘點</th>
+              <th>標在哪幾節</th><th>畢業後</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="t in otReport.teachers" :key="t.teacher_id" data-testid="overtime-row">
+              <td>{{ t.name }}</td>
+              <td>{{ t.target }}</td>
+              <td>{{ num(t.assigned) }}</td>
+              <td>{{ num(t.overtime) }}</td>
+              <td>{{ otMarks(t) }}</td>
+              <td>
+                {{ num(t.after_graduation) }}
+                <n-text v-if="t.after_graduation < t.overtime" depth="3">
+                  (少 {{ num(t.overtime - t.after_graduation) }})
+                </n-text>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </n-space>
+    </n-modal>
 
     <!-- 配課 modal -->
     <n-modal v-model:show="show" preset="card" :title="editingId ? '編輯配課' : '新增配課'" style="max-width: 520px">
