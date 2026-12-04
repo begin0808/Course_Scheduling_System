@@ -2,7 +2,7 @@
 // 停課日(v1.4.19,組長回報:「停課日在哪邊可以設定?」)
 import {
   NAlert, NButton, NCheckbox, NCheckboxGroup, NDatePicker, NEmpty, NInput, NInputNumber, NModal,
-  NPopconfirm, NRadio, NRadioGroup, NSelect, NSpace, NTag, NText, useMessage,
+  NPopconfirm, NRadio, NRadioButton, NRadioGroup, NSelect, NSpace, NTag, NText, useMessage,
 } from 'naive-ui'
 import { computed, onMounted, ref } from 'vue'
 import type { ApiError } from '@/api/client'
@@ -10,10 +10,12 @@ import { listClassUnits } from '@/api/basedata'
 import type { ClassUnit } from '@/api/basedata'
 import { listSemesters, defaultSemester } from '@/api/semesters'
 import type { SemesterPick } from '@/api/semesters'
+import { download } from '@/api/exports'
 import {
-  createSuspension, deleteSuspension, listSuspensions, updateSuspension,
+  createSuspension, deleteSuspension, getFreedTeachers, groupBySlot, listSuspensions,
+  updateSuspension,
 } from '@/api/suspensions'
-import type { Suspension, SuspensionIn } from '@/api/suspensions'
+import type { FreedReport, FreedLesson, Suspension, SuspensionIn } from '@/api/suspensions'
 import { dateRangeText, gradeGroups } from './suspensionText'
 
 const message = useMessage()
@@ -142,6 +144,43 @@ async function save() {
   }
 }
 
+// ── 停課空出來的老師(v1.7.9,組長:「年級活動遺留下來的課務,排監考、督課時用」)──
+const freedOf = ref<Suspension | null>(null)
+const freed = ref<FreedReport | null>(null)
+const showFreed = ref(false)
+const freedView = ref<'slot' | 'teacher'>('slot')
+const freedSlots = computed(() => groupBySlot(freed.value?.lessons ?? []))
+
+async function openFreed(s: Suspension) {
+  freedOf.value = s
+  freed.value = null
+  freedView.value = 'slot'
+  showFreed.value = true
+  try {
+    freed.value = await getFreedTeachers(s.id)
+  } catch (e) {
+    message.error((e as ApiError).detail || '讀取失敗')
+  }
+}
+
+async function exportFreed() {
+  if (!freedOf.value) return
+  try {
+    await download(`/suspensions/${freedOf.value.id}/freed-teachers/export`, '停課空出來的老師.xlsx')
+  } catch (e) {
+    message.error((e as Error).message || '匯出失敗')
+  }
+}
+
+function shortDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  return `${m}/${d}(${'日一二三四五六'[new Date(y, m - 1, d).getDay()]})`
+}
+
+function lessonNote(x: FreedLesson): string {
+  return [x.homeroom ? '導師' : '', x.on_leave ? '當天請假' : ''].filter(Boolean).join('、')
+}
+
 async function remove(s: Suspension) {
   try {
     await deleteSuspension(s.id)
@@ -170,6 +209,7 @@ async function remove(s: Suspension) {
         校慶補假、颱風假、段考下午、戶外教學、探索活動……設定哪幾天、哪些班、哪幾節不上課。
         停課的課:請假時不必找人代課、整天停課的班不必代導、不能拿來調課補課;
         巡堂表、週課表、教師週總表會標「停課」。
+        停課班級的任課老師那幾節空出來了:代課會推薦他們,按「空出來的老師」可看每一節有誰、匯出 Excel(排監考、督課用)。
       </n-alert>
 
       <n-empty v-if="!sid" description="請先建立學期" />
@@ -185,6 +225,7 @@ async function remove(s: Suspension) {
             <td>{{ s.reason || '—' }}</td>
             <td>
               <n-space>
+                <n-button size="tiny" data-testid="susp-freed" @click="openFreed(s)">空出來的老師</n-button>
                 <n-button size="tiny" @click="openEdit(s)">編輯</n-button>
                 <n-popconfirm @positive-click="remove(s)">
                   <template #trigger><n-button size="tiny" type="error" ghost>刪除</n-button></template>
@@ -250,6 +291,72 @@ async function remove(s: Suspension) {
         <n-input v-model:value="reason" maxlength="64" placeholder="例如:校慶補假、探索活動、颱風假" data-testid="susp-reason" />
 
         <n-button type="primary" data-testid="susp-save" @click="save">儲存</n-button>
+      </n-space>
+    </n-modal>
+
+    <n-modal
+      v-model:show="showFreed" preset="card" title="停課空出來的老師" style="max-width: 760px"
+      data-testid="freed-modal"
+    >
+      <n-space vertical>
+        <n-text v-if="freedOf">
+          {{ dateRangeText(freedOf.start_date, freedOf.end_date) }} {{ freedOf.target_text }}
+          {{ freedOf.period_text }}{{ freedOf.reason ? ` ${freedOf.reason}` : '' }}
+        </n-text>
+        <n-text v-if="!freed" depth="3">讀取中…</n-text>
+        <n-alert v-else-if="!freed.published" type="warning" :bordered="false">
+          還沒有發布課表,算不出來。
+        </n-alert>
+        <n-text v-else-if="!freed.lessons.length" depth="3" data-testid="freed-empty">
+          這段時間停課的班沒有排課,沒有老師空出來。
+        </n-text>
+        <template v-else>
+          <n-space align="center" justify="space-between">
+            <n-radio-group v-model:value="freedView" size="small">
+              <n-radio-button value="slot" data-testid="freed-by-slot">依節次</n-radio-button>
+              <n-radio-button value="teacher" data-testid="freed-by-teacher">依老師</n-radio-button>
+            </n-radio-group>
+            <n-button size="small" data-testid="freed-export" @click="exportFreed">匯出 Excel</n-button>
+          </n-space>
+          <table v-if="freedView === 'slot'" class="data-table" data-testid="freed-slots">
+            <thead><tr><th>日期</th><th>節次</th><th>空出來的老師(原本的課)</th></tr></thead>
+            <tbody>
+              <tr v-for="sl in freedSlots" :key="sl.key">
+                <td>{{ shortDate(sl.date) }}</td>
+                <td>{{ sl.period_name }}<br><n-text depth="3" style="font-size: 12px">{{ sl.time }}</n-text></td>
+                <td>
+                  <n-space size="small">
+                    <n-tag
+                      v-for="x in sl.lessons" :key="`${x.teacher_id}-${x.class_names}`" size="small"
+                      :type="x.on_leave ? 'default' : x.homeroom ? 'warning' : 'success'"
+                      :style="x.on_leave ? 'text-decoration: line-through' : ''"
+                    >
+                      {{ x.teacher_name }}({{ x.class_names }} {{ x.subject_name }}){{ lessonNote(x) ? ` ${lessonNote(x)}` : '' }}
+                    </n-tag>
+                  </n-space>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <table v-else class="data-table" data-testid="freed-teachers">
+            <thead><tr><th>老師</th><th>空出節數</th><th>明細</th></tr></thead>
+            <tbody>
+              <tr v-for="t in freed.teachers" :key="t.teacher_id">
+                <td>{{ t.teacher_name }}<n-tag v-if="t.homeroom" size="tiny" type="warning" style="margin-left: 4px">導師</n-tag></td>
+                <td>{{ t.periods }}</td>
+                <td>
+                  <span v-for="(x, i) in t.lessons" :key="i">
+                    {{ i ? '、' : '' }}{{ shortDate(x.date) }} {{ x.period_name }} {{ x.class_names }}<template v-if="x.on_leave">(請假)</template>
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <n-text depth="3" style="font-size: 12px">
+            依已發布的課表;合班、跑班還有一班要上課的不算。「導師」是停課班級的導師,可能要隨隊;
+            當天請假的節次劃掉,不算在空出節數裡。
+          </n-text>
+        </template>
       </n-space>
     </n-modal>
 

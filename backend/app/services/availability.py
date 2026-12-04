@@ -10,6 +10,9 @@
 4. **不可排時段**(v1.7.5):教師時段設定裡標「不可排」的節次(兼課老師那天不在學校)。
    與排課的 H4 同一套比對方式(星期 + 節次號)。補登過去的節次時不看,那時人已經來上過了。
 
+停課日(v1.7.9,組長:「年級活動遺留下來的課務,排監考、督課時用」):那一節停課的課
+不算「有課」——九年級戶外教學時,九年級的任課老師空出來了,可以找來代課、併班名單也不列他。
+
 M4-4 的今日看板、M4-2 的代課推薦都建立在這一層上。判斷一律用牆鐘時間區間,
 不用 period_no——不同節次表的「第二節」時間不同(D7)。
 
@@ -30,8 +33,10 @@ from app.models.leave import AffectedPeriod, AffectedStatus, LeaveRequest, Leave
 from app.models.period import Period
 from app.models.semester import Semester
 from app.models.substitution import Substitution
+from app.models.suspension import ClassSuspension
 from app.models.timetable import ScheduleEntry, Timetable, TimetableStatus
 from app.services import period_tables as pt_service
+from app.services import suspensions as suspension_service
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +104,7 @@ class Availability:
         self._table_periods: dict[int, dict[tuple[int, int], Period]] = {}
         # 教師時段設定裡「不可排」的 (教師, 星期, 節次號)(v1.7.5)
         self._unavailable: set[tuple[int, int, int]] | None = None
+        self._calendar: suspension_service.Calendar | None = None
         semester = db.get(Semester, semester_id)
         self.semester_start = semester.start_date if semester else None
 
@@ -110,6 +116,29 @@ class Availability:
         """這一格的課在 when 那一週有沒有上:單雙週的課只在對應的那一週。"""
         a = self.db.get(CourseAssignment, entry.course_assignment_id)
         return runs_in_week(a.week_parity if a else None, self.week_of(when))
+
+    # ── 停課日(v1.7.9):那一節停課的課不算有課 ──
+    def suspended(self, assignment_id: int, when: date, period_no: int) -> ClassSuspension | None:
+        """這門課在 when 這一天的這一節停課嗎?(每一個班都停課才算,合班還有一班要上就不算)"""
+        if self._calendar is None:
+            self._calendar = suspension_service.Calendar(
+                self.db, self.semester_id, date.min, date.max)
+        if not self._calendar:
+            return None
+        return self._calendar.for_assignment(
+            self.db.get(CourseAssignment, assignment_id), when, period_no)
+
+    def freed_lesson(
+        self, teacher_id: int, slot: Interval, when: date,
+    ) -> tuple[int, ClassSuspension] | None:
+        """這位老師這個時段原本有課、但那一節停課 → (配課, 停課);代課推薦寫出「原本的課停課」。"""
+        week = self.week_of(when)
+        for iv, parity, assignment_id in self._lesson_map().get(teacher_id, []):
+            if iv.overlaps(slot) and runs_in_week(parity, week):
+                off = self.suspended(assignment_id, when, iv.period_no)
+                if off is not None:
+                    return assignment_id, off
+        return None
 
     # ── 週課表:每位教師的授課時段(牆鐘區間)──
     def _teaching_map(self) -> dict[int, list[tuple[Interval, str | None]]]:
@@ -150,13 +179,14 @@ class Availability:
         return result
 
     def lessons_at(self, slot: Interval, when: date) -> list[tuple[int, int]]:
-        """when 這一天 slot 時段正在上課的 (教師, 配課);單雙週的課只看那一週。"""
+        """when 這一天 slot 時段正在上課的 (教師, 配課);單雙週的課只看那一週,停課的課不算。"""
         week = self.week_of(when)
         return [
             (teacher_id, a_id)
             for teacher_id, lessons in self._lesson_map().items()
             for iv, parity, a_id in lessons
             if iv.overlaps(slot) and runs_in_week(parity, week)
+            and self.suspended(a_id, when, iv.period_no) is None
         ]
 
     def _table_of_assignment(self, assignment_id: int) -> int | None:
@@ -309,7 +339,7 @@ class Availability:
         when: date | None = None,
         released: Sequence[Interval] = (),
     ) -> Interval | None:
-        """該教師在 slot 時段有沒有自己的課;給了日期時,單雙週的課只看那一週。
+        """該教師在 slot 時段有沒有自己的課;給了日期時,單雙週的課只看那一週、停課的課不算。
 
         `released`:那一天已經交給別人上的節次(同一筆調課裡的其他節),不算他有課。
         """
@@ -326,9 +356,13 @@ class Availability:
         """同 `teaching_at`,另外回傳那堂課的配課 id(調課清單要寫出是哪一班、哪一科)。"""
         week = self.week_of(when)
         for iv, parity, assignment_id in self._lesson_map().get(teacher_id, []):
-            if (iv.overlaps(slot) and runs_in_week(parity, week)
-                    and not any(iv.overlaps(r) for r in released)):
-                return iv, assignment_id
+            if not (iv.overlaps(slot) and runs_in_week(parity, week)):
+                continue
+            if any(iv.overlaps(r) for r in released):
+                continue
+            if when is not None and self.suspended(assignment_id, when, iv.period_no):
+                continue
+            return iv, assignment_id
         return None
 
     def conflict_for(

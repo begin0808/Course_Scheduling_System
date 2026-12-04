@@ -80,6 +80,20 @@ test('停課日:勾整個年級、列出已安排的請假、改成指定節次�
     await expect(row).toContainText('整天')
     await expect(row).toContainText('探索活動')
 
+    // 二之一、空出來的老師(v1.7.9):王師那一節停課,但他當天請假 → 劃掉、不算節數;可匯出 Excel
+    await row.getByTestId('susp-freed').click()
+    const freed = page.getByTestId('freed-modal')
+    await expect(freed.getByTestId('freed-slots')).toContainText('停課王師(701 停課國文) 當天請假')
+    await freed.getByTestId('freed-by-teacher').click()
+    await expect(freed.getByTestId('freed-teachers')).toContainText('停課王師')
+    await expect(freed.getByTestId('freed-teachers').locator('tbody td').nth(1)).toHaveText('0')
+    const dl = page.waitForEvent('download')
+    await freed.getByTestId('freed-export').click()
+    expect((await dl).suggestedFilename()).toContain('停課空出來的老師')
+    await page.screenshot({ path: 'e2e/screenshots/susp-freed.png' })
+    await page.keyboard.press('Escape')
+    await expect(freed).toBeHidden()
+
     // 三、改成第 5~7 節:王師那一節不在裡面,不再列出
     await row.getByRole('button', { name: '編輯' }).click()
     await page.getByTestId('susp-periods').click()
@@ -88,6 +102,10 @@ test('停課日:勾整個年級、列出已安排的請假、改成指定節次�
     await page.getByTestId('susp-save').click()
     await expect(row).toContainText('第 5~7 節')
     await expect(conflicts).toBeHidden()
+    await row.getByTestId('susp-freed').click()
+    await expect(page.getByTestId('freed-empty')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('freed-modal')).toBeHidden()
 
     // 四、刪除
     await row.getByRole('button', { name: '刪除' }).click()
