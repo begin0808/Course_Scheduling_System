@@ -15,7 +15,7 @@ import {
 import type {
   ConstraintConfig, PreflightIssue, PreflightReport, RelaxableOption, SolveJob,
 } from '@/api/solver'
-import { createTimetable, listTimetables } from '@/api/timetables'
+import { createTimetable, listTimetables, lockEntries } from '@/api/timetables'
 import type { TimetableBrief } from '@/api/timetables'
 
 const message = useMessage()
@@ -81,7 +81,32 @@ let timer: ReturnType<typeof setInterval> | null = null
 
 const semesterOptions = computed(() => semesters.value.map((s) => ({ label: s.label, value: s.id })))
 const draftOptions = computed(() =>
-  drafts.value.map((t) => ({ label: `${t.name}(${t.entry_count} 格)`, value: t.id })))
+  drafts.value.map((t) => ({
+    label: t.locked_count
+      ? `${t.name}(${t.entry_count} 格,鎖定 ${t.locked_count})`
+      : `${t.name}(${t.entry_count} 格)`,
+    value: t.id,
+  })))
+// 來源草稿已排、但沒鎖定的格數(v1.7.8):這些課只是起點,自動排課可能移走
+const source = computed(() => drafts.value.find((t) => t.id === sourceId.value) ?? null)
+const sourceUnlocked = computed(() =>
+  source.value ? source.value.entry_count - source.value.locked_count : 0)
+const locking = ref(false)
+async function onLockSource() {
+  const s = source.value
+  if (!s) return
+  locking.value = true
+  try {
+    const tt = await lockEntries(s.id, true)
+    s.locked_count = tt.entries.filter((e) => e.locked).length
+    s.entry_count = tt.entries.length
+    message.success(`「${s.name}」已排的課都鎖定了`)
+  } catch (err) {
+    message.error((err as ApiError).detail || '鎖定失敗')
+  } finally {
+    locking.value = false
+  }
+}
 
 const running = computed(() => job.value?.status === 'queued' || job.value?.status === 'running')
 const explaining = computed(() => running.value && job.value?.phase === 'explaining')
@@ -319,6 +344,22 @@ function openResult() {
           <n-text depth="3">
             鎖定的格位會維持原位;其餘已排的課會作為求解起點,結果寫成新草稿,來源草稿不動。
           </n-text>
+          <n-alert
+            v-if="sourceUnlocked > 0" type="info" :bordered="false" data-testid="as-unlocked"
+          >
+            <n-space align="center">
+              <span>
+                這份草稿有 {{ sourceUnlocked }} 格已排但沒鎖定,自動排課可能把它們移走。
+                想先排好一部分、剩下交給系統,請先鎖定。
+              </span>
+              <n-button
+                size="small" :loading="locking" :disabled="running"
+                data-testid="as-lock-all" @click="onLockSource"
+              >
+                已排的課全部鎖定
+              </n-button>
+            </n-space>
+          </n-alert>
 
           <n-checkbox v-model:checked="allowPartial" :disabled="running" data-testid="as-partial">
             允許部分排課(排不下的課列成清單,不要整個失敗)

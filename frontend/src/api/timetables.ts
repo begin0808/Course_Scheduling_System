@@ -27,6 +27,7 @@ export interface TimetableBrief {
   name: string
   status: string
   entry_count: number
+  locked_count: number // 其中鎖定的格數(v1.7.8)
 }
 export interface Timetable {
   id: number
@@ -144,6 +145,12 @@ export const deleteEntry = (timetableId: number, entryId: number) =>
 
 export const lockEntry = (timetableId: number, entryId: number, locked: boolean) =>
   apiPost<Timetable>(`/timetables/${timetableId}/entries/${entryId}/lock?locked=${locked}`)
+
+/** 一次鎖定/解鎖多格(v1.7.8);entryIds 不給 = 整份草稿已排的課 */
+export const lockEntries = (timetableId: number, locked: boolean, entryIds?: number[]) =>
+  apiPost<Timetable>(`/timetables/${timetableId}/lock-entries`, {
+    locked, ...(entryIds ? { entry_ids: entryIds } : {}),
+  })
 
 export const getClassPeriodTable = (classId: number) =>
   apiGet<PeriodTable>(`/class-units/${classId}/period-table`)

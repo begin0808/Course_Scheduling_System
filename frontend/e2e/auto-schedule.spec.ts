@@ -114,14 +114,22 @@ test('自動排課:資料未通過前置檢查時擋下,並列出待修正項目
   // 有填基鐘的教師會先被「超鐘點上限」擋在配課階段,pre-flight 就沒東西可檢查了。
   const t = await post(page, `/api/teachers?semester_id=${sem.id}`,
     { name: '王師', base_periods: 0 })
-  await post(page, `/api/assignments?semester_id=${sem.id}`, { // 40 節 > 35 可排節次
+  const a = await post(page, `/api/assignments?semester_id=${sem.id}`, { // 40 節 > 35 可排節次
     class_id: c.id, subject_id: s.id, periods_per_week: 40,
     teachers: [{ teacher_id: t.id }], block_rules: [],
   })
-  await post(page, `/api/timetables?semester_id=${sem.id}`, { name: '草稿A' })
+  const tt = await post(page, `/api/timetables?semester_id=${sem.id}`, { name: '草稿A' })
+  await post(page, `/api/timetables/${tt.id}/entries`,
+    { course_assignment_id: a.id, weekday: 1, period_no: 2, span: 1 })
 
   await page.goto('/scheduling/auto')
   await selectSemester(page, YEAR)
+
+  // v1.7.8:來源草稿有已排但沒鎖的課 → 提醒可能被移走,可一鍵鎖定
+  await expect(page.getByTestId('as-unlocked')).toContainText('1 格已排但沒鎖定')
+  await page.getByTestId('as-lock-all').click()
+  await expect(page.getByTestId('as-unlocked')).toHaveCount(0)
+  await expect(page.getByTestId('as-source')).toContainText('鎖定 1')
 
   await expect(page.getByTestId('pf-issue').first()).toContainText('超過可排節次')
   await page.getByTestId('as-start').click()
