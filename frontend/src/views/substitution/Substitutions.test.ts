@@ -52,10 +52,20 @@ const candidate = {
   sub_periods_this_month: 0, reasons: ['同科'],
 }
 
-function stubFetch(leaveObj: unknown = leave, candidates: unknown[] = [], blocked: unknown[] = []) {
+// extra:網址含這段字的請求改回指定的狀態碼與內容(測併班名單、載入失敗用)
+type Reply = { status: number; body: unknown }
+function stubFetch(
+  leaveObj: unknown = leave, candidates: unknown[] = [], blocked: unknown[] = [],
+  extra: Record<string, Reply> = {},
+) {
   const calls: { url: string; method: string; body?: unknown }[] = []
   vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
     calls.push({ url, method: init.method ?? 'GET', body: init.body && JSON.parse(String(init.body)) })
+    const hit = Object.entries(extra).find(([k]) => url.includes(k))
+    if (hit) {
+      const { status, body } = hit[1]
+      return Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) })
+    }
     let body: unknown = []
     if (url.includes('/swap-options')) body = swapOptions
     else if (url.includes('/recommendations')) {
@@ -304,10 +314,19 @@ describe('調代課處理:修改計費方式', () => {
   const doneLeave = { ...leave, pending_count: 0, affected_periods: [done] }
   type Billing = { billingFunding: string; saveBilling: () => Promise<void> }
 
-  it('代課寫出計費方式;已經上過也有「改計費」,沒有撤回', async () => {
-    stubFetch(doneLeave)
+  // 這張假單已經結束、都處理完,預設收起來(v1.7.6);打開才看得到
+  async function mountShown() {
     const wrapper = mount({ render: () => h(NMessageProvider, () => h(Substitutions)) })
     await flushPromises()
+    const vm = wrapper.findComponent(Substitutions).vm as unknown as { hideDone: boolean }
+    vm.hideDone = false
+    await flushPromises()
+    return wrapper
+  }
+
+  it('代課寫出計費方式;已經上過也有「改計費」,沒有撤回', async () => {
+    stubFetch(doneLeave)
+    const wrapper = await mountShown()
     expect(wrapper.find('[data-testid="sub-handler"]').text()).toBe('代課 → 陳師(公費代課)')
     expect(wrapper.find('[data-testid="sub-billing-one"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="sub-undo"]').exists()).toBe(false)
@@ -316,8 +335,7 @@ describe('調代課處理:修改計費方式', () => {
 
   it('改一節:送到這一節', async () => {
     const calls = stubFetch(doneLeave)
-    const wrapper = mount({ render: () => h(NMessageProvider, () => h(Substitutions)) })
-    await flushPromises()
+    const wrapper = await mountShown()
     await wrapper.find('[data-testid="sub-billing-one"]').trigger('click')
     const vm = wrapper.findComponent(Substitutions).vm as unknown as Billing
     expect(vm.billingFunding).toBe('公費代課')
@@ -331,8 +349,7 @@ describe('調代課處理:修改計費方式', () => {
 
   it('整張假單一起改', async () => {
     const calls = stubFetch(doneLeave)
-    const wrapper = mount({ render: () => h(NMessageProvider, () => h(Substitutions)) })
-    await flushPromises()
+    const wrapper = await mountShown()
     await wrapper.find('[data-testid="sub-billing-open"]').trigger('click')
     const vm = wrapper.findComponent(Substitutions).vm as unknown as Billing
     vm.billingFunding = '日薪代課'
@@ -437,5 +454,156 @@ describe('調代課處理:打名字找代課老師', () => {
     select.vm.$emit('update:value', null)
     await flushPromises()
     expect(wrapper.findAll('[data-testid="sub-candidate"]')).toHaveLength(2)
+  })
+})
+
+// v1.7.6 組長回報:「找不到併班的老師」「調代課頁面有夠長,要一直往下拉」
+describe('調代課處理:併班名單與頁面長度', () => {
+  async function openPanel(extra: Record<string, Reply> = {}, candidates: unknown[] = [candidate]) {
+    const calls = stubFetch(leave, candidates, [], extra)
+    const wrapper = mount({ render: () => h(NMessageProvider, () => h(Substitutions)) })
+    await flushPromises()
+    await wrapper.find('[data-testid="sub-handle"]').trigger('click')
+    await flushPromises()
+    return { wrapper, calls }
+  }
+
+  const option = (name: string, reason = '') => ({
+    teacher_id: name.length, teacher_name: name, class_names: '702', subject_name: '國文',
+    same_grade: true, same_subject: true, blocked_reason: reason,
+  })
+
+  it('處理方式排在代課名單上面', async () => {
+    const { wrapper } = await openPanel()
+    const html = wrapper.find('[data-testid="sub-panel"]').html()
+    expect(html.indexOf('sub-actions')).toBeGreaterThan(-1)
+    expect(html.indexOf('sub-actions')).toBeLessThan(html.indexOf('sub-candidate'))
+  })
+
+  it('按併班只看併班名單;按代課回到代課名單', async () => {
+    const { wrapper } = await openPanel({ '/merge-options': { status: 200, body: { options: [option('陳師')] } } })
+    await wrapper.find('[data-testid="sub-merge"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="sub-merge-panel"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-testid="sub-candidate"]')).toHaveLength(0)
+    await wrapper.find('[data-testid="sub-substitute"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="sub-merge-panel"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-testid="sub-candidate"]')).toHaveLength(1)
+  })
+
+  it('不能併過去的老師也列出來,按鈕不能按,寫出原因', async () => {
+    const { wrapper } = await openPanel({ '/merge-options': { status: 200, body: {
+      options: [option('陳師'), option('林老師', '當天也請假')] } } })
+    await wrapper.find('[data-testid="sub-merge"]').trigger('click')
+    await flushPromises()
+    const picks = wrapper.findAll('[data-testid="sub-merge-pick"]')
+    expect(picks).toHaveLength(2)
+    expect(picks[0].attributes('disabled')).toBeUndefined()
+    expect(picks[1].attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="sub-merge-blocked"]').text()).toBe('當天也請假')
+    expect(wrapper.find('[data-testid="sub-merge-empty"]').exists()).toBe(false)
+  })
+
+  it('全部都不能選:說明原因寫在名字後面,不是「沒有老師在上課」', async () => {
+    const { wrapper } = await openPanel({ '/merge-options': { status: 200, body: {
+      options: [option('林老師', '當天也請假')] } } })
+    await wrapper.find('[data-testid="sub-merge"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="sub-merge-empty"]').text()).toContain('都不能併班')
+  })
+
+  it('併班名單載入失敗:寫出錯誤,不是一片空白', async () => {
+    const { wrapper } = await openPanel({ '/merge-options': { status: 500, body: null } })
+    await wrapper.find('[data-testid="sub-merge"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="sub-load-error"]').text()).toContain('API 錯誤 500')
+  })
+
+  it('代課名單載入失敗也寫出錯誤', async () => {
+    const { wrapper } = await openPanel({ '/recommendations': { status: 500, body: { detail: '壞了' } } })
+    expect(wrapper.find('[data-testid="sub-load-error"]').text()).toContain('壞了')
+  })
+
+  it('代課名單先列 8 位,其他按「顯示全部」', async () => {
+    const many = Array.from({ length: 11 }, (_, i) => ({ ...candidate, teacher_id: 100 + i, teacher_name: `師${i}` }))
+    const { wrapper } = await openPanel({}, many)
+    expect(wrapper.findAll('[data-testid="sub-candidate"]')).toHaveLength(8)
+    const more = wrapper.find('[data-testid="sub-show-all"]')
+    expect(more.text()).toContain('還有 3 位')
+    await more.trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('[data-testid="sub-candidate"]')).toHaveLength(11)
+    expect(wrapper.find('[data-testid="sub-show-all"]').exists()).toBe(false)
+  })
+})
+
+describe('調代課處理:收起已結束、都處理完的假單', () => {
+  const resolved = { ...affected, status: 'resolved', sub_type: 'substitute', handler_name: '陳師' }
+  const past = { ...leave, id: 6, teacher_name: '過去師', pending_count: 0, affected_periods: [resolved] }
+
+  function stubLeaves(list: unknown[]) {
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      let body: unknown = []
+      if (url.includes('/semesters')) body = [{ id: 1, label: '115 學年度第 1 學期' }]
+      else if (url.includes('/leaves')) body = list
+      else if (url.includes('/recommendations')) {
+        body = { affected_period_id: 11, candidates: [], blocked: [], no_candidate_hint: '' }
+      }
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) })
+    }))
+  }
+
+  async function names() {
+    const wrapper = mount({ render: () => h(NMessageProvider, () => h(Substitutions)) })
+    await flushPromises()
+    return { wrapper, shown: () => wrapper.findAll('[data-testid="sub-leave"]').map((c) => c.text()) }
+  }
+
+  it('已經過去、都處理完的收起來,開關寫出收了幾張;打開就看得到', async () => {
+    stubLeaves([past, leave])  // leave:還有 1 節待處理
+    const { wrapper, shown } = await names()
+    expect(shown()).toHaveLength(1)
+    expect(shown()[0]).toContain('王師')
+    expect(wrapper.find('[data-testid="sub-hide-done"]').text()).toContain('1 張')
+    const vm = wrapper.findComponent(Substitutions).vm as unknown as { hideDone: boolean }
+    vm.hideDone = false
+    await flushPromises()
+    expect(shown()).toHaveLength(2)
+  })
+
+  it('還沒結束的假單,處理完也留著(還要列印代課單)', async () => {
+    stubLeaves([{ ...past, end_date: '2999-12-31' }])
+    const { wrapper, shown } = await names()
+    expect(shown()).toHaveLength(1)
+    expect(wrapper.find('[data-testid="sub-hide-done"]').exists()).toBe(false)
+  })
+
+  it('調課補課日還沒到,也留著', async () => {
+    stubLeaves([{ ...past, affected_periods: [{ ...resolved, sub_type: 'swap', swap_date: '2999-01-05' }] }])
+    const { shown } = await names()
+    expect(shown()).toHaveLength(1)
+  })
+
+  it('這次處理過的假單,處理完最後一節不會當場消失', async () => {
+    stubLeaves([leave])
+    const { wrapper, shown } = await names()
+    await wrapper.find('[data-testid="sub-handle"]').trigger('click')
+    await flushPromises()
+    stubLeaves([past])  // 重新載入時那一節已處理完
+    const vm = wrapper.findComponent(Substitutions).vm as unknown as { reload: () => Promise<void> }
+    await vm.reload()
+    await flushPromises()
+    expect(shown()).toHaveLength(0)  // id 不同:past 是另一張
+    stubLeaves([{ ...past, id: leave.id }])
+    await vm.reload()
+    await flushPromises()
+    expect(shown()).toHaveLength(1)
+  })
+
+  it('還有待代導的也留著', async () => {
+    stubLeaves([{ ...past, cover_pending_count: 1 }])
+    const { shown } = await names()
+    expect(shown()).toHaveLength(1)
   })
 })

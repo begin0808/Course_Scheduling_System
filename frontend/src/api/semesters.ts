@@ -67,7 +67,7 @@ export const TERM_OPTIONS = [
 ]
 export const isTutoringTerm = (term: number) => term === 3 || term === 4
 
-function todayIso(): string {
+export function todayIso(): string {
   const d = new Date()
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`

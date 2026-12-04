@@ -207,6 +207,24 @@ def test_a_teacher_on_leave_that_day_is_filtered_out(env2):
     assert [b["reason"] for b in rec["blocked"] if b["teacher_name"] == "陳師"] == ["當天也請假"]
 
 
+def test_on_leave_is_reported_before_having_a_class(env2):  # noqa: F811
+    """那一節有課、當天又請假:先說「當天也請假」(v1.7.6)。
+
+    組長回報:打名字找人顯示「該時段有自己的課」,以為那位老師在學校,其實他人不在。
+    """
+    w = env2
+    w.teacher("王師", ["國文"])
+    w.teacher("陳師", ["國文"])
+    w.place("王師", "國文", "701", 0)
+    w.place("陳師", "國文", "702", 0)   # 陳師同一節有課
+    w.publish()
+    w.leave("陳師")                     # 陳師也請整天假
+    affected = w.leave("王師")
+
+    rec = w.recommend(affected[0]["id"])
+    assert [b["reason"] for b in rec["blocked"] if b["teacher_name"] == "陳師"] == ["當天也請假"]
+
+
 def test_a_teacher_already_covering_that_slot_is_filtered_out(env2):
     """日期層:陳師該節空堂、當天沒請假,但已被指派代別班 → 不可代。"""
     w = env2

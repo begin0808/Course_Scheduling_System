@@ -343,11 +343,14 @@ class Availability:
         """該教師在 when 這一天的 slot 時段,有沒有不能來的理由(回第一個)。
 
         `time_rules=False`:不看教師時段設定的不可排(補登已經上過的節次時用)。
+
+        請假排在最前面(v1.7.6):那一節有課、當天又請假的老師,先前只寫「該時段有自己的課」,
+        組長以為他人在學校,到處找不到原因。人根本不在,是最該先知道的理由。
         """
-        if self.teaching_at(teacher_id, slot, when, released) is not None:
-            return Conflict("teaching", "該時段有自己的課")
         if self._on_leave(teacher_id, when, slot):
             return Conflict("on_leave", "當天也請假")
+        if self.teaching_at(teacher_id, slot, when, released) is not None:
+            return Conflict("teaching", "該時段有自己的課")
         covering = self._already_covering(teacher_id, when, slot)
         if covering is not None:
             return Conflict("already_covering", f"已被安排{covering}")

@@ -192,6 +192,7 @@ export interface MergeOption {
   subject_name: string
   same_grade: boolean
   same_subject: boolean
+  blocked_reason: string // 不能併過去的原因(v1.7.6);空 = 可以選
 }
 
 export const getMergeOptions = (affectedId: number): Promise<{ options: MergeOption[] }> =>
