@@ -18,6 +18,7 @@ from app.models.assignment import CourseAssignment
 from app.models.basedata import Subject, Teacher
 from app.models.leave import AffectedPeriod, AffectedStatus
 from app.models.substitution import Substitution
+from app.services import suspensions as suspension_service
 from app.services.availability import Availability
 
 
@@ -142,6 +143,10 @@ def recommend(
         reasons.append("同科目教師" if same_subject else "非本科教師")
         if at_school:
             reasons.append("當天已在校")
+        freed = av.freed_lesson(t.id, slot, affected.date)
+        if freed is not None:
+            # 年級活動空出來的老師(v1.7.9):可能隨隊或另有任務,寫出來讓組長自己判斷
+            reasons.append(f"原本的課{suspension_service.label(freed[1])}")
         reasons.append(f"本月已代 {month_n} 節")
 
         rec.candidates.append(Candidate(

@@ -3,7 +3,10 @@
 RBAC:看,所有登入的人(老師在課表查詢也會看到停課);設定,教學組長與教務主任。
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from dataclasses import asdict
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -14,7 +17,8 @@ from app.models.basedata import ClassUnit
 from app.models.semester import Semester
 from app.models.suspension import ClassSuspension
 from app.models.user import Role, User
-from app.schemas.suspension import SuspensionIn, SuspensionOut, SuspensionSaved
+from app.schemas.suspension import FreedReportOut, SuspensionIn, SuspensionOut, SuspensionSaved
+from app.services import suspension_freed
 from app.services import suspensions as suspension_service
 
 router = APIRouter(tags=["suspensions"])
@@ -152,3 +156,41 @@ def delete_suspension(
     ))
     db.delete(s)
     db.commit()
+
+
+# ── 停課空出來的老師(v1.7.9):排監考、督課用 ──
+def _require(db: Session, suspension_id: int) -> ClassSuspension:
+    s = db.get(ClassSuspension, suspension_id)
+    if s is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "找不到這筆停課")
+    return s
+
+
+@router.get("/suspensions/{suspension_id}/freed-teachers", response_model=FreedReportOut)
+def freed_teachers(
+    suspension_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(registrar),
+) -> dict:
+    return asdict(suspension_freed.freed(db, _require(db, suspension_id)))
+
+
+@router.get("/suspensions/{suspension_id}/freed-teachers/export")
+def export_freed_teachers(
+    suspension_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(registrar),
+) -> Response:
+    s = _require(db, suspension_id)
+    item = _out(s, _classes(db, s.semester_id))
+    days = (f"{s.start_date.month}-{s.start_date.day}" if s.start_date == s.end_date
+            else f"{s.start_date.month}-{s.start_date.day}至{s.end_date.month}-{s.end_date.day}")
+    title = (f"停課:{s.start_date}~{s.end_date} {item.target_text} {item.period_text}"
+             f" {s.reason}").strip()
+    data = suspension_freed.build_workbook(suspension_freed.freed(db, s), title)
+    name = f"停課空出來的老師-{days}.xlsx"
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"},
+    )

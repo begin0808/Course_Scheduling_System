@@ -1,6 +1,6 @@
 """停課日 schema(v1.4.19)。"""
 
-from datetime import date
+from datetime import date, time
 
 from pydantic import BaseModel, Field
 
@@ -38,3 +38,31 @@ class SuspensionSaved(BaseModel):
     item: SuspensionOut
     # 停課時段裡已經安排好的請假節次、調課補課、代導;組長要自己撤回或改成「不處理」
     conflicts: list[str] = Field(default_factory=list)
+
+
+# ── 停課空出來的老師(v1.7.9)──────────
+class FreedLessonOut(BaseModel):
+    date: _Date
+    period_name: str
+    start_time: time | None = None
+    end_time: time | None = None
+    teacher_id: int
+    teacher_name: str
+    class_names: str
+    subject_name: str
+    homeroom: bool
+    on_leave: bool
+
+
+class FreedTeacherOut(BaseModel):
+    teacher_id: int
+    teacher_name: str
+    periods: int
+    homeroom: bool
+    lessons: list[FreedLessonOut]
+
+
+class FreedReportOut(BaseModel):
+    published: bool
+    lessons: list[FreedLessonOut]
+    teachers: list[FreedTeacherOut]
