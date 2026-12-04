@@ -38,6 +38,7 @@ class TimetableBrief(BaseModel):
     name: str
     status: str
     entry_count: int = 0
+    locked_count: int = 0  # 其中鎖定的格數(v1.7.8:自動排課頁提醒沒鎖的課可能被移走)
 
 
 class TimetableOut(BaseModel):
@@ -82,6 +83,13 @@ class PlaceRequest(BaseModel):
 class MoveRequest(BaseModel):
     weekday: int = Field(ge=1, le=7)
     period_no: int = Field(ge=1)
+
+
+class LockEntriesRequest(BaseModel):
+    """一次鎖定/解鎖多格(v1.7.8)。entry_ids 不給 = 整份草稿已排的課。"""
+
+    locked: bool = True
+    entry_ids: list[int] | None = None
 
 
 # ── 版本管理與發布 ────────────────────

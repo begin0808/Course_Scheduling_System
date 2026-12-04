@@ -509,6 +509,45 @@ def test_h9_locked_entry_cannot_move_or_delete(env2):
     assert client.delete(f"/api/timetables/{tid}/entries/{eid}").status_code == 204
 
 
+def test_lock_entries_whole_draft_and_undo_by_ids(env2):
+    """v1.7.8:已排的課一次全部鎖定;復原時只解開當時被鎖上的那幾格。"""
+    client, sid, tid, _ = env2
+    c = _class(client, sid, 1, "甲")
+    t = _teacher(client, sid, "王師")
+    s = _subject(client, sid, "國文")
+    a = _assign(client, sid, class_id=c["id"], subject_id=s["id"], teacher_ids=[t["id"]])
+    for wd in (1, 2, 3):
+        _place(client, tid, a["id"], wd, 1)
+    first = _entries(client, tid)[0]["id"]
+    client.post(f"/api/timetables/{tid}/entries/{first}/lock?locked=true")
+    lst = client.get(f"/api/timetables?semester_id={sid}").json()
+    assert lst[0]["entry_count"] == 3 and lst[0]["locked_count"] == 1
+
+    r = client.post(f"/api/timetables/{tid}/lock-entries", json={"locked": True})
+    assert r.status_code == 200
+    assert all(e["locked"] for e in r.json()["entries"])
+    assert client.get(f"/api/timetables?semester_id={sid}").json()[0]["locked_count"] == 3
+
+    # 復原:只解開原本沒鎖的兩格;不存在的編號略過
+    others = [e["id"] for e in _entries(client, tid) if e["id"] != first]
+    r = client.post(f"/api/timetables/{tid}/lock-entries",
+                    json={"locked": False, "entry_ids": [*others, 999999]})
+    assert r.status_code == 200
+    assert {e["id"]: e["locked"] for e in r.json()["entries"]} == {
+        first: True, others[0]: False, others[1]: False}
+
+    # 全部解鎖
+    r = client.post(f"/api/timetables/{tid}/lock-entries", json={"locked": False})
+    assert not any(e["locked"] for e in r.json()["entries"])
+
+
+def test_lock_entries_rejects_published(env2):
+    client, sid, tid, _ = env2
+    assert client.post(f"/api/timetables/{tid}/publish?force=true").status_code == 200
+    r = client.post(f"/api/timetables/{tid}/lock-entries", json={"locked": True})
+    assert r.status_code == 409
+
+
 # ── H10 每日科目上限 ──────────────────
 def test_h10_daily_subject_cap(env2):
     client, sid, tid, _ = env2

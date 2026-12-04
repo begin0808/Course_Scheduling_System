@@ -8,7 +8,7 @@ from dataclasses import asdict
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_active_user, require_roles
@@ -24,6 +24,7 @@ from app.schemas.timetable import (
     CheckRequest,
     CheckResponse,
     CompletenessOut,
+    LockEntriesRequest,
     MoveRequest,
     NamedBrief,
     PlaceRequest,
@@ -147,14 +148,15 @@ def list_timetables(
     ).all()
     out = []
     for tt in tts:
-        n = db.scalar(
-            select(func.count()).select_from(ScheduleEntry).where(
-                ScheduleEntry.timetable_id == tt.id
-            )
-        )
+        n, locked = db.execute(
+            select(
+                func.count(),
+                func.coalesce(func.sum(case((ScheduleEntry.locked, 1), else_=0)), 0),
+            ).where(ScheduleEntry.timetable_id == tt.id)
+        ).one()
         out.append(TimetableBrief(
             id=tt.id, semester_id=tt.semester_id, name=tt.name, status=tt.status,
-            entry_count=n or 0,
+            entry_count=n or 0, locked_count=locked or 0,
         ))
     return out
 
@@ -482,6 +484,27 @@ def lock_entry(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "找不到格位")
     for sib in _slot_siblings(db, tt.id, e.assignment.scheduling_unit_id, e.weekday, e.period_no):
         sib.locked = locked
+    db.commit()
+    return get_timetable(timetable_id, db, None)
+
+
+@router.post("/timetables/{timetable_id}/lock-entries", response_model=TimetableOut)
+def lock_entries(
+    timetable_id: int, body: LockEntriesRequest,
+    db: Session = Depends(get_db), _: object = Depends(editor),
+):
+    """一次鎖定/解鎖多格(v1.7.8)。
+
+    組長先手動排好一部分,再交給自動排課:沒鎖的課只是起點,可能被移走,
+    一張一張點太慢。entry_ids 不給 = 整份草稿;給了只動那幾格(復原用),
+    已不存在的格位略過(中間刪掉又復原過,格位編號會換)。
+    """
+    tt = _require_draft(_get_timetable(db, timetable_id))
+    q = select(ScheduleEntry).where(ScheduleEntry.timetable_id == tt.id)
+    if body.entry_ids is not None:
+        q = q.where(ScheduleEntry.id.in_(body.entry_ids))
+    for e in db.scalars(q):
+        e.locked = body.locked
     db.commit()
     return get_timetable(timetable_id, db, None)
 

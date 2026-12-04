@@ -121,6 +121,20 @@ test('排課工作台:衝突紅框、拖放排課、鎖定、拖回移除、Ctrl
   await expect(okCell.locator('.tg-lock')).toHaveCount(0)
   await expect(card).toHaveAttribute('draggable', 'true')
 
+  // ── ④-2 已排的課全部鎖定(v1.7.8):整份草稿一起鎖(含 302 那一格);Ctrl+Z 全部解開 ──
+  const lockAll = page.getByTestId('wb-lock-all')
+  await expect(lockAll).toContainText('2 格')
+  await lockAll.click()
+  await expect(okCell.locator('.tg-lock')).toBeVisible()
+  await expect(lockAll).toBeDisabled()
+  const locked = await (await page.request.get(`/api/timetables?semester_id=${sid}`)).json()
+  expect(locked[0].locked_count).toBe(2)
+  await page.screenshot({ path: `${SHOTS}/wb-2b-lock-all.png` })
+  await page.keyboard.press('Control+z')
+  await expect(okCell.locator('.tg-lock')).toHaveCount(0)
+  await expect(lockAll).toContainText('2 格')
+  await expect(page.getByTestId('wb-unlock-all')).toBeDisabled()
+
   // ── ⑤ 拖回未排清單 → 移除 ──
   await dragDrop(page, card, page.getByTestId('wb-tray'))
   await expect(okCell).not.toContainText('國文')

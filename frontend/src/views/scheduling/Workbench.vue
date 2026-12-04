@@ -16,7 +16,7 @@ import { getSemester, listSemesters, defaultSemester } from '@/api/semesters'
 import type { PeriodTable, SemesterListItem } from '@/api/semesters'
 import {
   checkConflict, conflictText, createTimetable, deleteEntry, getClassPeriodTable, getTimetable,
-  listTimetables, lockEntry, moveEntry, placeEntry,
+  listTimetables, lockEntries, lockEntry, moveEntry, placeEntry,
 } from '@/api/timetables'
 import type { ScheduleEntry, Timetable, TimetableBrief } from '@/api/timetables'
 import {
@@ -368,6 +368,33 @@ async function onSelect(g: GridEntry) {
   })
 }
 
+// ── 已排的課全部鎖定/解鎖(v1.7.8)──
+// 組長先手動排一部分再交給自動排課:沒鎖的課只是起點,可能被移走。整份草稿一起鎖,
+// 不分目前看的是哪一班。復原只還原這次真的改到的格(原本就鎖著的不動)。
+const isDraft = computed(() => tt.value?.status === 'draft')
+const unlockedCount = computed(() => tt.value?.entries.filter((e) => !e.locked).length ?? 0)
+const lockedCount = computed(() => tt.value?.entries.filter((e) => e.locked).length ?? 0)
+
+async function setAllLocked(locked: boolean) {
+  if (!ttId.value || !tt.value || busy.value) return
+  const id = ttId.value
+  const changed = tt.value.entries.filter((e) => e.locked !== locked).map((e) => e.id)
+  if (!changed.length) return
+  busy.value = true
+  try {
+    tt.value = await lockEntries(id, locked)
+    message.success(locked ? `已鎖定 ${changed.length} 格` : `已解鎖 ${changed.length} 格`)
+    pushUndo({
+      undo: async () => { tt.value = await lockEntries(id, !locked, changed) },
+      redo: async () => { tt.value = await lockEntries(id, locked, changed) },
+    })
+  } catch (err) {
+    message.error(conflictText((err as ApiError).detail))
+  } finally {
+    busy.value = false
+  }
+}
+
 // ── 復原 / 重做(command stack,上限 20 步)──
 interface Cmd { undo: () => Promise<void>; redo: () => Promise<void> }
 const UNDO_LIMIT = 20
@@ -417,6 +444,18 @@ function onKey(ev: KeyboardEvent) {
       </n-button>
       <n-button size="small" data-testid="wb-redo" :disabled="!redoStack.length" @click="doRedo">
         重做
+      </n-button>
+      <n-button
+        size="small" data-testid="wb-lock-all" :disabled="!isDraft || !unlockedCount || busy"
+        @click="setAllLocked(true)"
+      >
+        已排的課全部鎖定{{ unlockedCount ? `(${unlockedCount} 格)` : '' }}
+      </n-button>
+      <n-button
+        size="small" data-testid="wb-unlock-all" :disabled="!isDraft || !lockedCount || busy"
+        @click="setAllLocked(false)"
+      >
+        全部解鎖
       </n-button>
       <n-text depth="3" style="font-size: 12px">變更即時儲存</n-text>
     </n-space>
