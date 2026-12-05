@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     # 備份(M5-2):存放目錄(api 與 worker 共掛的 volume)、保留份數、每日自動備份時刻
     backup_dir: str = "/backups"
     backup_keep: int = 30
+    # 升級前備份(v1.8.0):只留最新幾份,更舊的自動刪除。退回只會回到上一次升級前,
+    # 多留兩份備用;設 0 = 不自動刪除(v1.7.x 以前的行為)
+    backup_keep_preupgrade: int = 3
     backup_hour: int = 2  # 每日自動備份的小時(學校時區)
 
     # 資料庫與佇列。程式碼不內建任何密碼(v1.5.0,數發部源碼檢測):

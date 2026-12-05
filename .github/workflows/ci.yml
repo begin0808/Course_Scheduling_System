@@ -104,6 +104,25 @@ jobs:
       - name: pip-audit
         run: pip-audit --skip-editable --desc on --progress-spinner off
 
+  # 升級程式(v1.8.0):在學校主機上執行,語法錯誤要在發版前擋下。
+  # 實際升級、退回的流程在發版前以正式映像實測(見 docs/deploy/upgrade.md)。
+  upgrade-scripts:
+    name: 升級程式語法檢查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: upgrade.sh(bash -n + shellcheck)
+        run: bash -n upgrade.sh && shellcheck upgrade.sh
+      - name: upgrade.ps1(PowerShell 解析)
+        shell: pwsh
+        run: |
+          $errs = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile("$PWD/upgrade.ps1", [ref]$null, [ref]$errs)
+          if ($errs) { $errs | ForEach-Object { Write-Error "$($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 }
+          if (-not ([IO.File]::ReadAllBytes("$PWD/upgrade.ps1")[0..2] -join ',' -eq '239,187,191')) {
+            Write-Error 'upgrade.ps1 要存成 UTF-8 含 BOM,否則 Windows PowerShell 5.1 讀到中文會亂碼'; exit 1
+          }
+
   frontend:
     name: 前端 lint / build / test
     runs-on: ubuntu-latest
@@ -250,7 +269,7 @@ jobs:
     name: 建置並發布映像
     runs-on: ubuntu-latest
     # e2e 為前置:E2E 紅燈時不得發布映像
-    needs: [backend, backend-audit, frontend, migrations, e2e]
+    needs: [backend, backend-audit, frontend, migrations, e2e, upgrade-scripts]
     # main push:僅 amd64(快速);版本標籤 v*:amd64+arm64 雙架構(正式發布)
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     permissions:

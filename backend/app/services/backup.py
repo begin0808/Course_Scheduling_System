@@ -5,8 +5,10 @@
 
 - 檔名:`backup_YYYYMMDD_HHMMSS_<reason>.dump`,存放於共掛的 volume(config.backup_dir)。
 - 保留 config.backup_keep 份,超出者由舊而新輪替刪除。
-  「升級前自動備份」(reason=preupgrade,v1.3.0)不參與輪替,由組長自己決定何時刪除。
-- 還原前先驗證檔頭(custom 格式以 `PGDMP` 開頭),非法檔案直接拒絕、不動資料庫(驗收②)。
+  「升級前自動備份」(reason=preupgrade,v1.3.0)不和每日備份一起輪替,另外只留最新
+  config.backup_keep_preupgrade 份(v1.8.0,預設 3;0 = 不自動刪除)。
+- 還原前先驗證檔頭(custom 格式以 `PGDMP` 開頭)與內容(pg_restore --list),非法檔案直接拒絕、
+  不動資料庫(驗收②);通過後清空資料庫再還原,退回舊版時新版多出來的資料表才不會擋住(v1.8.0)。
 """
 
 import logging
@@ -14,12 +16,14 @@ import os
 import re
 import subprocess
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from urllib.parse import unquote, urlsplit
 
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+PRE_UPGRADE = "preupgrade"  # 升級前備份的 reason(v1.3.0)
 
 _NAME_RE = re.compile(r"^backup_(\d{8}_\d{6})_([a-z]+)\.dump$")
 
@@ -93,19 +97,37 @@ def list_backups() -> list[BackupInfo]:
     return sorted(out, key=lambda i: i.name, reverse=True)
 
 
-def prune(keep: int | None = None) -> list[str]:
-    """保留最新 keep 份,刪除其餘。回傳被刪檔名。"""
+def prune(keep: int | None = None, keep_preupgrade: int | None = None) -> list[str]:
+    """每日/手動備份保留最新 keep 份;升級前備份另外保留最新 keep_preupgrade 份。回傳被刪檔名。"""
     keep = settings.backup_keep if keep is None else keep
-    # 升級前備份是退回舊版的依據,每日備份滿 30 份也不能把它擠掉
-    backups = [b for b in list_backups() if b.reason != "preupgrade"]
+    if keep_preupgrade is None:
+        keep_preupgrade = settings.backup_keep_preupgrade
+    # 升級前備份是退回舊版的依據,每日備份滿 30 份也不能把它擠掉,所以兩種分開算
+    everything = list_backups()
+    doomed = [b for b in everything if b.reason != PRE_UPGRADE][keep:]
+    if keep_preupgrade > 0:
+        doomed += [b for b in everything if b.reason == PRE_UPGRADE][keep_preupgrade:]
     removed = []
-    for info in backups[keep:]:
+    for info in doomed:
         try:
             os.remove(os.path.join(_dir(), info.name))
             removed.append(info.name)
         except OSError:
             pass
     return removed
+
+
+def recent(reason: str, minutes: int) -> BackupInfo | None:
+    """最近 minutes 分鐘內產生的某種備份(最新一份);沒有就回 None。
+
+    升級程式(upgrade.ps1 / upgrade.sh,v1.8.0)升級前一定先備份;api 啟動時發現結構要升級,
+    看到剛備份過就不再重複備份一次。
+    """
+    since = datetime.now() - timedelta(minutes=minutes)
+    for info in list_backups():
+        if info.reason == reason and info.created_at >= since:
+            return info
+    return None
 
 
 def is_valid_dump(path: str) -> bool:
@@ -183,15 +205,56 @@ def _classify_restore_stderr(stderr: str) -> list[str]:
     return warnings
 
 
+def _check_archive(path: str, p: dict[str, str]) -> None:
+    """動資料庫之前,先確認備份檔整份讀得懂(pg_restore --list 讀目錄)。
+
+    檔頭對、但內容壞掉的檔案在這裡擋下。
+    """
+    try:
+        proc = subprocess.run(
+            ["pg_restore", "--list", path],
+            check=False, env=_env(p), capture_output=True, text=True,
+        )
+    except FileNotFoundError as e:
+        raise BackupError("找不到 pg_restore(需在 worker 映像執行)") from e
+    if proc.returncode != 0:
+        raise BackupError("備份檔內容讀不完整(可能已損毀),已拒絕還原,資料庫沒有變動")
+
+
+def _reset_schema(p: dict[str, str]) -> None:
+    """清空資料庫(public schema)再還原(v1.8.0)。
+
+    只用 pg_restore --clean 的話,只會刪掉「備份裡有的」資料表。退回舊版時,新版多出來的
+    資料表(例如 v1.7.10 的上課日對調)不在升級前的備份裡,而且以外鍵參照著舊的資料表,
+    舊表就刪不掉,還原會只做一半。先清空,資料庫才會和備份一模一樣。
+    """
+    import psycopg
+
+    try:
+        with psycopg.connect(
+            host=p["host"], port=int(p["port"]), user=p["user"],
+            password=p["password"], dbname=p["dbname"], connect_timeout=10, autocommit=True,
+        ) as conn:
+            conn.execute("DROP SCHEMA IF EXISTS public CASCADE")
+            conn.execute("CREATE SCHEMA public")
+    except Exception as e:  # noqa: BLE001 - 清不掉就不要還原,回報原因
+        raise BackupError(f"還原前清空資料庫失敗:{e}") from e
+
+
 def restore_backup(name: str) -> list[str]:
-    """從指定備份還原(先驗證檔頭)。回傳可忽略的警告摘要;呼叫端負責事後強制重新登入。"""
+    """從指定備份還原(先驗證檔頭與內容,清空資料庫再還原)。
+
+    回傳可忽略的警告摘要;呼叫端負責事前備份現狀與事後強制重新登入。
+    """
     path = _path(name)
     if not os.path.exists(path):
         raise BackupError("找不到備份檔")
     if not is_valid_dump(path):
         raise BackupError("這不是有效的備份檔(格式不符),已拒絕還原")
     p = _db_params()
+    _check_archive(path, p)
     _terminate_other_connections(p)
+    _reset_schema(p)
     try:
         proc = subprocess.run(
             ["pg_restore", "--clean", "--if-exists", "--no-owner", "--no-privileges",

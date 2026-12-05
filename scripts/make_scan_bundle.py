@@ -84,7 +84,7 @@ def exclusions_doc(ref: str, sha: str, kept: int, counts: dict[str, int]) -> str
   `stubs/`(以 npm overrides 取代未使用的間接相依)
 - `Dockerfile.web`、`web-entrypoint.sh`、`Caddyfile`:網頁伺服器映像
 - `docker-compose.yml`、`docker-compose.limits.yml`、`.env.example`:部署設定
-- `install.sh`、`install.ps1`:一鍵安裝程式
+- `install.sh`、`install.ps1`:一鍵安裝程式;`upgrade.sh`、`upgrade.ps1`:升級程式(v1.8.0)
 - `LICENSE`、`README.md`、`SECURITY.md`、`THIRD-PARTY-NOTICES.md`、`CHANGELOG.md` 等說明文件
 
 ## 排除的內容

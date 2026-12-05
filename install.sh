@@ -203,6 +203,14 @@ head_ '[3/5] 取得設定檔'
 fetch_ "${RAW_BASE}/docker-compose.yml" "${INSTALL_PATH}/docker-compose.yml"
 fetch_ "${RAW_BASE}/.env.example"       "${INSTALL_PATH}/.env.example"
 ok_ '已下載 docker-compose.yml 與 .env.example'
+# 升級程式(v1.8.0):之後在安裝目錄執行 bash upgrade.sh 即可升級。下載失敗不影響安裝
+if { command -v curl >/dev/null 2>&1 && curl -fsSL "${RAW_BASE}/upgrade.sh" -o "${INSTALL_PATH}/upgrade.sh"; } ||
+   { command -v wget >/dev/null 2>&1 && wget -qO "${INSTALL_PATH}/upgrade.sh" "${RAW_BASE}/upgrade.sh"; }; then
+  chmod +x "${INSTALL_PATH}/upgrade.sh"
+  ok_ '已下載升級程式 upgrade.sh'
+else
+  attn_ '升級程式 upgrade.sh 下載失敗(不影響安裝,之後可以再下載)。'
+fi
 
 # ── 3. 產生 .env ─────────────────────────────────────────────
 gen_secret_() {
@@ -455,5 +463,6 @@ printf '  接著進入「設定精靈」,照畫面五個步驟建立學期、教
 note_ '登不進去或忘了管理員密碼:docker compose exec api python -m app.scripts.reset_admin(輸入新密碼即可)'
 note_ "安裝目錄:${INSTALL_PATH}"
 note_ '停止:docker compose down    重新啟動:docker compose up -d(需先 cd 到上面的目錄)'
+note_ '升級到新版:在上面的目錄執行 bash upgrade.sh(升級前會先備份,失敗可以退回)'
 note_ "操作手冊與部署文件:${REPO_URL}"
 printf '\n'

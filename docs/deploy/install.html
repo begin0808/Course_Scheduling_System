@@ -234,12 +234,13 @@
       <h3 id="腳本會做什麼">腳本會做什麼</h3>
       <ol>
       <li>檢查 Docker 裝好沒、引擎有沒有在跑(沒有的話直接告訴你該怎麼辦)</li>
-      <li>建立安裝資料夾,下載 <code>docker-compose.yml</code></li>
+      <li>建立安裝資料夾,下載 <code>docker-compose.yml</code> 與升級程式(<code>upgrade.ps1</code> / <code>upgrade.sh</code>,v1.8.0 起)</li>
       <li><strong>問你三件事</strong>:校名、管理員密碼(輸入時不顯示)、對外埠號</li>
       <li>自動產生 <code>SECRET_KEY</code>(不需要 openssl)</li>
       <li>寫出 <code>.env</code>——你不必開文字編輯器</li>
       <li>下載映像、啟動六個容器、確認系統回應</li>
       <li>印出<strong>校內其他電腦要連的網址</strong>,並開啟瀏覽器</li>
+      <li>Windows 會在桌面建立「<strong>升級排課系統</strong>」捷徑,之後有新版時點兩下即可升級(見<a href="upgrade.html">升級指南</a>)</li>
       </ol>
       <p>埠號 80 或 443 被其他服務占用時,腳本會自動改用可用的埠並告訴你。</p>
       <h3 id="常用選項">常用選項</h3>

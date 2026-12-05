@@ -89,6 +89,58 @@ def test_rotation_never_removes_the_pre_upgrade_backup(backup_dir):
     assert reasons["backup_20261001_030000_preupgrade.dump"] == "preupgrade"
 
 
+def test_only_the_latest_pre_upgrade_backups_are_kept(backup_dir):
+    """v1.8.0:升級前備份只留最新幾份(預設 3),每日備份照舊另外算。"""
+    for day in range(1, 6):
+        _touch(backup_dir, f"backup_202611{day:02d}_090000_preupgrade.dump")
+    _touch(backup_dir, "backup_20261101_020000_auto.dump")
+
+    removed = backup.prune(keep=30, keep_preupgrade=3)
+    assert sorted(removed) == ["backup_20261101_090000_preupgrade.dump",
+                               "backup_20261102_090000_preupgrade.dump"]
+    left = sorted(os.listdir(backup_dir))
+    assert "backup_20261101_020000_auto.dump" in left
+    assert [n for n in left if "preupgrade" in n] == [
+        f"backup_202611{d:02d}_090000_preupgrade.dump" for d in (3, 4, 5)]
+
+
+def test_keep_preupgrade_zero_means_never_delete(backup_dir):
+    for day in range(1, 6):
+        _touch(backup_dir, f"backup_202611{day:02d}_090000_preupgrade.dump")
+    assert backup.prune(keep=30, keep_preupgrade=0) == []
+    assert len(os.listdir(backup_dir)) == 5
+
+
+def test_default_keeps_three_pre_upgrade_backups(backup_dir):
+    for day in range(1, 6):
+        _touch(backup_dir, f"backup_202611{day:02d}_090000_preupgrade.dump")
+    backup.prune()
+    assert len([n for n in os.listdir(backup_dir) if "preupgrade" in n]) == 3
+
+
+def test_migration_reuses_the_upgrade_tools_fresh_backup(backup_dir, monkeypatch):
+    """升級程式剛備份過,api 遷移時就不再重複備份;太久以前的不算。"""
+    from datetime import datetime, timedelta
+
+    from app.scripts import migrate
+
+    made: list[str] = []
+    monkeypatch.setattr(backup, "create_backup",
+                        lambda reason: made.append(reason) or backup.BackupInfo(
+                            name="backup_new_preupgrade.dump", size_bytes=1,
+                            created_at=datetime.now(), reason=reason))
+
+    old = (datetime.now() - timedelta(minutes=90)).strftime("%Y%m%d_%H%M%S")
+    _touch(backup_dir, f"backup_{old}_preupgrade.dump")
+    assert migrate._backup_once() == "backup_new_preupgrade.dump"   # 90 分鐘前的不算
+    assert made == ["preupgrade"]
+
+    fresh = (datetime.now() - timedelta(minutes=5)).strftime("%Y%m%d_%H%M%S")
+    _touch(backup_dir, f"backup_{fresh}_preupgrade.dump")
+    assert migrate._backup_once() == f"backup_{fresh}_preupgrade.dump"
+    assert made == ["preupgrade"]                                     # 沒有再備份一次
+
+
 # ── 系統管理員看到的提示 ───────────────
 def test_upgrade_notice_is_shown_to_admins_until_dismissed(env):
     client, db = env
