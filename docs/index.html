@@ -223,7 +223,7 @@
     <div class="brand">
       <span class="mark">排課與調代課系統</span>
     </div>
-    <div class="brand"><span class="sub">教學組長操作手冊 · 對應 v1.7.10</span></div>
+    <div class="brand"><span class="sub">教學組長操作手冊 · 對應 v1.8.0</span></div>
     <div class="grp">本手冊章節</div>
     <nav id="toc">
       <a href="#intro"><span class="n">00</span>如何使用本手冊</a>
@@ -265,7 +265,7 @@
           <span class="chip">繁體中文 · 台灣教務用語</span>
           <span class="chip">單校自架 · 資料不出校</span>
           <span class="chip">開源免費(AGPL-3.0)</span>
-          <span class="chip">對應系統 v1.7.10 · 更新於 2026-12-05</span>
+          <span class="chip">對應系統 v1.8.0 · 更新於 2026-12-05</span>
         </div>
       </header>
 
@@ -797,7 +797,7 @@
 
         <h3>系統版本與新版本提醒</h3>
         <p>頁面最上方的<strong>系統版本</strong>卡片會顯示<strong>目前版本</strong>與 GitHub 上的<strong>最新正式版</strong>。有新版本時,卡片會提示並附上「這一版更新了什麼」與「升級指南」的連結,右上角也會出現「有新版本」的標籤(只有系統管理員看得到)。左側選單最下方則隨時顯示目前版本,回報問題時很方便。</p>
-        <div class="cal note"><div class="lab">📌 只提醒,不會自動升級</div><p>升級一定由學校自己決定:先「立即備份」,再照升級指南修改 <code>.env</code> 的 <code>IMAGE_TAG</code>、執行 <code>docker compose pull</code> 與 <code>docker compose up -d</code>。還在 v1.4.x 以前的學校,要升到 v1.7.0 以後請<strong>先升 v1.6.1、再升新版</strong>(直接跳升時系統會停在啟動階段並寫出說明,資料不受影響)。系統每天最多查一次 GitHub 公開的版本資訊,不會傳出學校資料;主機不能連外時只會顯示「無法連線」,不影響任何功能。不想讓主機連外,可在 <code>.env</code> 設 <code>UPDATE_CHECK_ENABLED=false</code> 關閉。</p></div>
+        <div class="cal note"><div class="lab">📌 只提醒,不會自動升級</div><p>升級一定由學校自己決定。最簡單的方式是<strong>升級程式</strong>(v1.8.0 起):在主機桌面點兩下「<strong>升級排課系統</strong>」(Linux 或 NAS 在安裝資料夾執行 <code>bash upgrade.sh</code>),它會先備份再升級;新版沒有正常啟動,或升級後發現問題,再執行一次選「<strong>退回上一版</strong>」,資料庫會一併還原到升級前(升級後才登記的資料會不見,執行前會先問)。以前安裝的學校第一次要先下載升級程式,見升級指南。也可以照升級指南手動升級:修改 <code>.env</code> 的 <code>IMAGE_TAG</code>、執行 <code>docker compose pull</code> 與 <code>docker compose up -d</code>。還在 v1.4.x 以前的學校,要升到 v1.7.0 以後請<strong>先升 v1.6.1、再升新版</strong>(直接跳升時系統會停在啟動階段並寫出說明,資料不受影響)。系統每天最多查一次 GitHub 公開的版本資訊,不會傳出學校資料;主機不能連外時只會顯示「無法連線」,不影響任何功能。不想讓主機連外,可在 <code>.env</code> 設 <code>UPDATE_CHECK_ENABLED=false</code> 關閉。</p></div>
 
         <h3>帳號管理(v1.3.1)</h3>
         <p><span class="path"><b>帳號管理</b></span>(左側選單,只有系統管理員看得到)——教學組長、教務主任的帳號與角色在這裡設定。</p>
@@ -827,10 +827,10 @@
         <h3>資料備份與還原</h3>
         <p><a class="vid" href="https://youtu.be/xhM0w_8Zrrw" target="_blank" rel="noopener">▶ 看示範影片:07 備份與升級</a></p>
         <ul>
-          <li><strong>每日自動備份</strong>——系統每天凌晨自動備份,預設保留最新 30 份、自動輪替。</li>
+          <li><strong>每日自動備份</strong>——系統每天凌晨自動備份,預設保留最新 30 份、自動輪替。<strong>升級前自動備份</strong>另外保留最新 3 份(v1.8.0 起),不會被每日備份擠掉。</li>
           <li><strong>立即備份</strong>——重大操作(升級、大量匯入、換學期)前,建議先按一次。</li>
           <li><strong>下載 / 上傳還原</strong>——可下載備份檔異地保存;換主機或救援時上傳還原。</li>
-          <li><strong>還原的安全網</strong>——還原前系統會<strong>自動先備份現狀</strong>(可反悔),還原完成後<strong>強制所有人重新登入</strong>。</li>
+          <li><strong>還原的安全網</strong>——還原前系統會<strong>自動先備份現狀</strong>(可反悔)並確認備份檔完整,還原完成後<strong>強制所有人重新登入</strong>。升級後要還原升級前的備份也可以(v1.8.0 起)。</li>
         </ul>
         <div class="cal danger"><div class="lab">🛑 小心</div><p>還原會<strong>覆蓋目前所有資料</strong>。務必確認選對備份檔。所幸有「還原前保護」這道自動備份墊底,誤操作仍可救回。</p></div>
         <div class="cal warn"><div class="lab">⚠️ 異地備援</div><p>備份檔存在同一台主機。<strong>硬碟壞掉就一起沒了</strong>。請定期把備份檔下載到另一台電腦或雲端硬碟(詳見部署文件的「備份與還原」)。</p></div>
@@ -963,7 +963,7 @@
 
         <div class="foot">
           <p>排課與調代課系統 · 教學組長操作手冊 · 對應 v1.7.5 · 開源免費(AGPL-3.0)· 單校自架</p>
-          <p>本手冊隨系統版本更新;截圖對應系統 v1.7.3,文字內容已更新至 v1.7.10(最後更新:2026-12-05)。</p>
+          <p>本手冊隨系統版本更新;截圖對應系統 v1.7.3,文字內容已更新至 v1.8.0(最後更新:2026-12-05)。</p>
         </div>
       </section>
 

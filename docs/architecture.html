@@ -1134,7 +1134,7 @@
       </code></pre>
       <ul>
       <li><strong>硬體最低需求</strong>:2 核 4GB RAM、10GB 磁碟(自動排課建議 4 核 8GB;求解期間 CPU 滿載屬正常,文件需註明)。相容 x86-64 與 ARM64(NAS/樹莓派),CI 產出雙架構 image。</li>
-      <li><strong>升級</strong>:<code>docker compose pull &amp;&amp; docker compose up -d</code>,Alembic 於 api 啟動時自動遷移。</li>
+      <li><strong>升級</strong>:<code>docker compose pull &amp;&amp; docker compose up -d</code>,Alembic 於 api 啟動時自動遷移(改資料表前先自動備份)。v1.8.0 起另有升級程式 <code>upgrade.ps1</code> / <code>upgrade.sh</code>(放在安裝目錄,在主機上執行,不經過網頁):先備份 → 保存舊的 compose 與 <code>.env</code> 到 <code>.upgrade/</code> → 換新版 compose、<code>IMAGE_TAG</code> 釘新版 → pull → <code>up --wait</code> 並核對 <code>APP_VERSION</code>;失敗或事後可退回(alembic 版本有變就 <code>compose run</code> 還原升級前備份)。刻意不做網頁按鈕:容器不掛 Docker socket。</li>
       <li><strong>副線:低成本 VPS</strong>:文件提供「VPS + 網域 + Caddy 自動 HTTPS」指引,適合無校內主機的小校;強調資料在自己 VPS、非 SaaS。</li>
       </ul>
       <h3 id="44-資料匯入匯出與整合">4.4 資料匯入/匯出與整合</h3>
@@ -1151,7 +1151,7 @@
       <li><strong>登入防暴力</strong>:連續失敗 5 次鎖定 15 分鐘(M0-2 已實作,參數可設定)。登入時以 <code>SELECT ... FOR UPDATE</code> 鎖住帳號那一列,同一帳號的嘗試排隊處理,同時送出的錯誤密碼不會互相蓋掉失敗次數(#60,v1.4.7);並行行為由 e2e <code>login-lockout-race.spec.ts</code> 對 PostgreSQL 驗證。</li>
       <li><strong>教育雲端帳號(OpenID Connect)評估</strong>:技術上為標準 OIDC,可行;但各縣市申請流程不一且需學校行政程序,故列 <strong>v2 選配</strong>,MVP 不阻塞。程式面預留:<code>user.auth_provider</code> 欄位 + 登入流程策略介面。</li>
       <li><strong>個資</strong>:教師個資最小化蒐集(不收身分證全碼);<code>audit_log</code> 記錄排課與調代課異動;HTTPS 由 Caddy 處理。</li>
-      <li><strong>備份還原</strong>:每日 02:00 自動 pg_dump 至 volume(保留 30 份);管理 UI 提供「立即備份、下載、上傳還原」;文件教學 NAS 排程二次備援。</li>
+      <li><strong>備份還原</strong>:每日 02:00 自動 pg_dump 至 volume(保留 30 份;升級前備份另外保留 3 份,v1.8.0);管理 UI 提供「立即備份、下載、上傳還原」;文件教學 NAS 排程二次備援。還原先 <code>pg_restore --list</code> 確認檔案完整,再清空 public schema 後還原(v1.8.0):只用 <code>--clean</code> 時,新版多出來、以外鍵參照舊表的資料表不在舊備份裡,會擋住舊表被刪除,還原只做一半。</li>
       </ul>
       <hr />
       <h2 id="5-uiux-規劃">5. UI/UX 規劃</h2>

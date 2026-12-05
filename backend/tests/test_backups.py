@@ -187,3 +187,37 @@ def test_get_db_teardown_never_raises(monkeypatch, caplog):
     with caplog.at_level("WARNING"), pytest.raises(StopIteration):
         next(gen)  # 觸發 finally:不得擲出
     assert "還原" in caplog.text
+
+
+# ── 還原:先確認備份檔讀得懂,清空資料庫再還原(v1.8.0)──────────
+class _Proc:
+    def __init__(self, returncode: int = 0, stderr: str = ""):
+        self.returncode, self.stderr, self.stdout = returncode, stderr, ""
+
+
+def _fake_restore_env(monkeypatch, backup_dir, *, list_rc: int = 0):
+    (backup_dir / "backup_20261101_090000_preupgrade.dump").write_bytes(b"PGDMP-data")
+    calls: list[str] = []
+
+    def fake_run(cmd, **_kw):
+        calls.append("list" if "--list" in cmd else "restore")
+        return _Proc(list_rc if "--list" in cmd else 0)
+
+    monkeypatch.setattr(bk.subprocess, "run", fake_run)
+    monkeypatch.setattr(bk, "_terminate_other_connections", lambda p: calls.append("kick"))
+    monkeypatch.setattr(bk, "_reset_schema", lambda p: calls.append("reset"))
+    return calls
+
+
+def test_restore_clears_the_database_before_restoring(monkeypatch, backup_dir):
+    """退回舊版時,新版多出來的資料表(有外鍵參照舊表)要先清掉,還原才不會做一半。"""
+    calls = _fake_restore_env(monkeypatch, backup_dir)
+    assert bk.restore_backup("backup_20261101_090000_preupgrade.dump") == []
+    assert calls == ["list", "kick", "reset", "restore"]
+
+
+def test_unreadable_archive_never_touches_the_database(monkeypatch, backup_dir):
+    calls = _fake_restore_env(monkeypatch, backup_dir, list_rc=1)
+    with pytest.raises(bk.BackupError, match="損毀"):
+        bk.restore_backup("backup_20261101_090000_preupgrade.dump")
+    assert calls == ["list"]   # 沒有清空、沒有還原

@@ -8,7 +8,8 @@
 - 只在「資料庫已經有資料、而且結構不是最新」時備份;全新安裝與結構已是最新都不備份。
 - 備份失敗**照常升級**,並記下原因讓系統管理員看到。拒絕啟動會讓用 latest 的學校整套
   系統停擺,而結構升級本身不修改既有資料(已在多個舊版的實際資料上驗證)。
-- 這份備份不參與每日備份的輪替(見 `services.backup.prune`),由組長自己決定何時刪除。
+- 這份備份不參與每日備份的輪替,另外只留最新幾份(見 `services.backup.prune`)。
+- 升級程式(v1.8.0)升級前已經備份過:30 分鐘內有升級前備份就沿用那一份,不重複備份。
 
 用法(entrypoint.sh 呼叫):python -m app.scripts.migrate
 """
@@ -22,6 +23,7 @@ from datetime import datetime
 logger = logging.getLogger("migrate")
 
 PRE_UPGRADE = "preupgrade"  # 備份檔名的 reason:backup_YYYYMMDD_HHMMSS_preupgrade.dump
+RECENT_MINUTES = 30         # 升級程式剛備份過的認定範圍
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,7 +66,6 @@ def main() -> None:
 
     from alembic import command
     from app.core.config import settings
-    from app.services import backup as backup_service
     from app.services import update_check
 
     cfg = Config("alembic.ini")
@@ -76,12 +77,23 @@ def main() -> None:
 
     outcome = prepare_and_upgrade(
         current, head,
-        backup=lambda: backup_service.create_backup(PRE_UPGRADE).name,
+        backup=_backup_once,
         upgrade=lambda: command.upgrade(cfg, "head"),
     )
     if not outcome.upgraded or current is None:
         return
     _record(current, head, update_check.current_version(), outcome)
+
+
+def _backup_once() -> str:
+    """升級程式剛備份過就沿用那一份;否則現在備份。"""
+    from app.services import backup as backup_service
+
+    done = backup_service.recent(PRE_UPGRADE, RECENT_MINUTES)
+    if done is not None:
+        logger.warning("[migrate] 升級程式已在升級前備份(%s),不再重複備份", done.name)
+        return done.name
+    return backup_service.create_backup(PRE_UPGRADE).name
 
 
 def _record(from_rev: str, to_rev: str, version: str, outcome: Outcome) -> None:

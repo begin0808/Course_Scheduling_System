@@ -190,13 +190,15 @@
       <h2 id="一每日自動備份預設已開">一、每日自動備份(預設已開)</h2>
       <ul>
       <li><code>worker-ops</code> 容器每天 <strong>02:00</strong>(以 <code>.env</code> 的 <code>TZ</code> 時區為準,預設 Asia/Taipei)自動 <code>pg_dump</code> 一份。</li>
-      <li>預設保留最新 <strong>30 份</strong>,超出者由舊到新自動輪替刪除。</li>
+      <li>預設保留最新 <strong>30 份</strong>(每日與手動備份合計),超出者由舊到新自動輪替刪除。</li>
+      <li><strong>升級前自動備份</strong>另外計算,不會被每日備份擠掉;v1.8.0 起只保留最新 <strong>3 份</strong>,更舊的自動刪除。</li>
       <li>可在 <code>.env</code> 調整:</li>
       </ul>
       <p><code>ini
         # 這幾項為進階設定,一般維持預設即可;如需調整可加入 .env
-        # BACKUP_HOUR=2      # 每日自動備份的時(0–23)
-        # BACKUP_KEEP=30     # 保留份數
+        # BACKUP_HOUR=2              # 每日自動備份的時(0–23)
+        # BACKUP_KEEP=30             # 每日與手動備份的保留份數
+        # BACKUP_KEEP_PREUPGRADE=3   # 升級前備份的保留份數(0 = 不自動刪除)
         # BACKUP_DIR=/backups</code></p>
       <p>改完 <code>docker compose up -d</code> 生效。</p>
       <p>自動備份的檔名形如 <code>backup_20260711_020000_daily.dump</code>。</p>
@@ -211,7 +213,7 @@
       <h3 id="還原會發生什麼">還原會發生什麼</h3>
       <ol>
       <li>系統<strong>先自動備份現狀</strong>(來源標「還原前保護」),萬一還原的內容不對可再退回。</li>
-      <li>以該備份<strong>覆蓋整個資料庫</strong>。</li>
+      <li>確認備份檔完整後,<strong>清空資料庫,再以該備份還原</strong>(v1.8.0 起;較舊版本做的備份也能完整還原)。</li>
       <li>還原完成後<strong>強制所有人重新登入</strong>(因為使用者資料已被替換)。你會被導回登入頁,以還原時點的帳密登入。</li>
       </ol>
       <blockquote>

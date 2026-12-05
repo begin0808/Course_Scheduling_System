@@ -351,10 +351,9 @@ async function onResetWizard() {
           v-if="update?.update_available" type="warning" :bordered="false"
           data-testid="version-update"
         >
-          有新版本 <b>{{ update.latest }}</b> 可以升級。升級前請先「立即備份」,
-          再照升級指南把 <code>.env</code> 的 <code>IMAGE_TAG</code> 改成 {{ update.latest }},
-          執行 <code>docker compose pull</code> 與 <code>docker compose up -d</code>。
-          系統不會自動升級。
+          有新版本 <b>{{ update.latest }}</b> 可以升級。到主機桌面點兩下「升級排課系統」
+          (Linux 或 NAS 在安裝資料夾執行 <code>bash upgrade.sh</code>),升級程式會先備份,
+          升級失敗可以退回原本的版本。也可以照升級指南手動升級。系統不會自動升級。
           <div style="margin-top: 6px">
             <a :href="update.latest_url || RELEASES_URL" target="_blank" rel="noopener">這一版更新了什麼</a>
             ・

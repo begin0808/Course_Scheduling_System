@@ -172,7 +172,7 @@
 <a class="doc" href="../roadmap.html">路線圖<span class="dev">開發用</span></a>
 <a class="doc" href="../tasks.html">開發任務卡<span class="dev">開發用</span></a>
 </nav>
-<div class="grp">本頁目錄</div><div class="toc"><a class="lv2" href="#升級到-v170容器一啟動就是一般使用者v14x-以前要分兩次升級">升級到 v1.7.0:容器一啟動就是一般使用者(v1.4.x 以前要分兩次升級)</a><a class="lv2" href="#升級到-v161同班同科目每日節數上限可自訂">升級到 v1.6.1:同班同科目每日節數上限可自訂</a><a class="lv2" href="#升級到-v160不再有預設密碼寄信一律加密">升級到 v1.6.0:不再有預設密碼、寄信一律加密</a><a class="lv2" href="#升級到-v151寄測試信">升級到 v1.5.1:寄測試信</a><a class="lv2" href="#升級到-v150安全強化">升級到 v1.5.0:安全強化</a><a class="lv2" href="#升級到-v1422寒暑假輔導">升級到 v1.4.22:寒暑假輔導</a><a class="lv2" href="#升級到-v1421三角調課指定老師">升級到 v1.4.21:三角調課指定老師</a><a class="lv2" href="#升級到-v1420調代課處置的資料表新增三角調課欄位">升級到 v1.4.20:調代課處置的資料表新增三角調課欄位</a><a class="lv2" href="#升級到-v1419新增停課日用的資料表">升級到 v1.4.19:新增停課日用的資料表</a><a class="lv2" href="#升級到-v142-v1418補登修改假別與計費方式未請假的調課批次-pdf登入鎖定資安修正">升級到 v1.4.2 ~ v1.4.18:補登、修改假別與計費方式、未請假的調課、批次 PDF、登入鎖定資安修正</a><a class="lv2" href="#升級到-v141授權改為-agpl-30">升級到 v1.4.1:授權改為 AGPL-3.0</a><a class="lv2" href="#升級到-v140新增代導用的資料表">升級到 v1.4.0:新增代導用的資料表</a><a class="lv2" href="#升級到-v130系統會自動先備份">升級到 v1.3.0:系統會自動先備份</a><a class="lv2" href="#一條規則docker-composeyml-要跟著版本走">一條規則:docker-compose.yml 要跟著版本走</a><a class="lv2" href="#方式-a拉取映像部署最常見">方式 A:拉取映像部署(最常見)</a><a class="lv2" href="#方式-b從原始碼建置部署">方式 B:從原始碼建置部署</a><a class="lv2" href="#關於版本釘選">關於版本釘選</a><a class="lv2" href="#退回舊版升級後發現問題">退回舊版(升級後發現問題)</a><a class="lv3" href="#從-v1420-退回-v1419">從 v1.4.20 退回 v1.4.19</a><a class="lv3" href="#從-v1419-退回-v1418">從 v1.4.19 退回 v1.4.18</a><a class="lv3" href="#從-v140-退回-v13x">從 v1.4.0 退回 v1.3.x</a><a class="lv3" href="#從-v130-退回-v12x">從 v1.3.0 退回 v1.2.x</a><a class="lv2" href="#升級檢查清單">升級檢查清單</a></div>
+<div class="grp">本頁目錄</div><div class="toc"><a class="lv2" href="#最簡單的方式升級程式v180-起">最簡單的方式:升級程式(v1.8.0 起)</a><a class="lv2" href="#升級到-v180升級程式升級前備份只留-3-份還原先清空資料庫">升級到 v1.8.0:升級程式、升級前備份只留 3 份、還原先清空資料庫</a><a class="lv2" href="#升級到-v170容器一啟動就是一般使用者v14x-以前要分兩次升級">升級到 v1.7.0:容器一啟動就是一般使用者(v1.4.x 以前要分兩次升級)</a><a class="lv2" href="#升級到-v161同班同科目每日節數上限可自訂">升級到 v1.6.1:同班同科目每日節數上限可自訂</a><a class="lv2" href="#升級到-v160不再有預設密碼寄信一律加密">升級到 v1.6.0:不再有預設密碼、寄信一律加密</a><a class="lv2" href="#升級到-v151寄測試信">升級到 v1.5.1:寄測試信</a><a class="lv2" href="#升級到-v150安全強化">升級到 v1.5.0:安全強化</a><a class="lv2" href="#升級到-v1422寒暑假輔導">升級到 v1.4.22:寒暑假輔導</a><a class="lv2" href="#升級到-v1421三角調課指定老師">升級到 v1.4.21:三角調課指定老師</a><a class="lv2" href="#升級到-v1420調代課處置的資料表新增三角調課欄位">升級到 v1.4.20:調代課處置的資料表新增三角調課欄位</a><a class="lv2" href="#升級到-v1419新增停課日用的資料表">升級到 v1.4.19:新增停課日用的資料表</a><a class="lv2" href="#升級到-v142-v1418補登修改假別與計費方式未請假的調課批次-pdf登入鎖定資安修正">升級到 v1.4.2 ~ v1.4.18:補登、修改假別與計費方式、未請假的調課、批次 PDF、登入鎖定資安修正</a><a class="lv2" href="#升級到-v141授權改為-agpl-30">升級到 v1.4.1:授權改為 AGPL-3.0</a><a class="lv2" href="#升級到-v140新增代導用的資料表">升級到 v1.4.0:新增代導用的資料表</a><a class="lv2" href="#升級到-v130系統會自動先備份">升級到 v1.3.0:系統會自動先備份</a><a class="lv2" href="#一條規則docker-composeyml-要跟著版本走">一條規則:docker-compose.yml 要跟著版本走</a><a class="lv2" href="#方式-a拉取映像部署最常見">方式 A:拉取映像部署(最常見)</a><a class="lv2" href="#方式-b從原始碼建置部署">方式 B:從原始碼建置部署</a><a class="lv2" href="#關於版本釘選">關於版本釘選</a><a class="lv2" href="#退回舊版升級後發現問題">退回舊版(升級後發現問題)</a><a class="lv3" href="#從-v1420-退回-v1419">從 v1.4.20 退回 v1.4.19</a><a class="lv3" href="#從-v1419-退回-v1418">從 v1.4.19 退回 v1.4.18</a><a class="lv3" href="#從-v140-退回-v13x">從 v1.4.0 退回 v1.3.x</a><a class="lv3" href="#從-v130-退回-v12x">從 v1.3.0 退回 v1.2.x</a><a class="lv2" href="#升級檢查清單">升級檢查清單</a></div>
     <button class="theme-btn" id="themeBtn">◐ 切換深色 / 淺色</button>
   </aside>
   <main>
@@ -190,6 +190,57 @@
       <blockquote>
       <p><strong>開始前先備份。</strong> 升級本身不會刪資料,但任何重大操作前留一份備份是好習慣。到「系統管理 → 資料備份與還原 → 立即備份」,或見<a href="backup.html">備份指南</a>。</p>
       </blockquote>
+      <h2 id="最簡單的方式升級程式v180-起">最簡單的方式:升級程式(v1.8.0 起)</h2>
+      <p>不想打指令的話,用<strong>升級程式</strong>:點兩下就會<strong>先備份 → 換新版設定檔 → 下載新版 → 啟動</strong>;新版沒有正常啟動時,
+      會問你要不要<strong>退回原本的版本</strong>(資料庫一併還原到升級前)。底下「方式 A」的手動升級照樣可以用,兩種方式可以混用。</p>
+      <p><strong>Windows</strong>:用安裝程式(v1.8.0 起)裝的,桌面已經有「<strong>升級排課系統</strong>」捷徑,點兩下即可。以前安裝的學校,
+      第一次要先下載升級程式:在安裝資料夾(放 <code>docker-compose.yml</code> 與 <code>.env</code> 的資料夾,預設是 <code>使用者資料夾\scheduling</code>)
+      開 PowerShell 執行:</p>
+      <pre><code class="language-powershell">Invoke-WebRequest https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/upgrade.ps1 -OutFile upgrade.ps1
+      powershell -ExecutionPolicy Bypass -File .\upgrade.ps1
+      </code></pre>
+      <p>執行一次之後桌面就會有「升級排課系統」捷徑,以後點兩下即可。</p>
+      <p><strong>Linux / macOS / NAS</strong>:在安裝資料夾執行(第一次要先下載):</p>
+      <pre><code class="language-bash">curl -fLO https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/upgrade.sh
+      bash upgrade.sh
+      </code></pre>
+      <p>升級程式會:</p>
+      <ol>
+      <li>顯示目前版本與最新版本,問你要不要升級(也可以用 <code>-Version v1.8.1</code> / <code>--version v1.8.1</code> 指定版本)。</li>
+      <li><strong>一定先備份</strong>(標示「升級前自動備份」)。備份失敗就不升級。</li>
+      <li>把目前的 <code>docker-compose.yml</code> 與 <code>.env</code> 另外存一份(在安裝資料夾的 <code>.upgrade</code> 資料夾),下載新版的
+         <code>docker-compose.yml</code>,把 <code>.env</code> 的 <code>IMAGE_TAG</code> 改成新版的版本號(原本是 <code>latest</code> 也會改成固定版本號)。</li>
+      <li><code>docker compose pull</code>。下載失敗就把設定改回原樣,系統照舊運作。</li>
+      <li><code>docker compose up -d</code>,等系統正常回應,確認版本號正確。</li>
+      </ol>
+      <p><strong>退回上一版</strong>:再執行一次升級程式,選「<strong>退回上一版</strong>」(或 <code>-Rollback</code> / <code>--rollback</code>)。</p>
+      <ul>
+      <li>這次升級<strong>沒有改資料表</strong>:只換回舊版程式,資料全部保留。</li>
+      <li>這次升級<strong>有改資料表</strong>:要用升級前的備份還原資料庫,<strong>升級後才登記的資料會不見</strong>;程式會寫出會回到哪個時間點,
+        要輸入「確定」才執行。還原前會先把當下的資料另外備份一份(標示「還原前保護」),退回錯了還能再還原回來。</li>
+      <li>只能退回「上一次用升級程式升級之前」的版本。手動升級的、或之後又手動換過版本的,升級程式不會自動退回,
+        請照下方「退回舊版」操作。</li>
+      <li>升級中途關機或關掉視窗,下次執行升級程式會發現上次沒有完成,問你要不要退回升級前的版本。</li>
+      </ul>
+      <p><strong>限制</strong>:</p>
+      <ul>
+      <li>只適用<strong>拉取官方映像</strong>的部署(方式 A)。從原始碼建置的(方式 B)請用 <code>git pull</code>。</li>
+      <li>目前版本要是 v1.5.0 以後;只能升級到 v1.8.0 以後的版本。</li>
+      <li>升級前備份只保留最新 3 份,更舊的自動刪除(<code>.env</code> 的 <code>BACKUP_KEEP_PREUPGRADE</code> 可以改,設 0 = 不自動刪除)。</li>
+      <li>備份都存在同一台主機上。主機硬碟壞了會一起不見,請定期到「系統管理 → 資料備份與還原」下載到別台電腦。</li>
+      <li>安裝資料夾裡的 <code>.upgrade</code> 資料夾存著升級前的 <code>.env</code> 副本(含密碼),和 <code>.env</code> 一樣不要上傳到雲端硬碟或 GitHub。</li>
+      </ul>
+      <h2 id="升級到-v180升級程式升級前備份只留-3-份還原先清空資料庫">升級到 v1.8.0:升級程式、升級前備份只留 3 份、還原先清空資料庫</h2>
+      <p>v1.8.0 沒有資料表變更。可以照下方方式 A 或方式 B 一般升級,也可以直接用上一節的升級程式(從 v1.5.0 以後的版本都可以)。</p>
+      <ul>
+      <li><strong>升級程式</strong>:見上一節。手動升級照樣可以用。</li>
+      <li><strong>升級前備份只保留最新 3 份</strong>:以前「升級前自動備份」不會自動刪除,升級越多次留越多份;v1.8.0 起只留最新 3 份
+        (<code>.env</code> 的 <code>BACKUP_KEEP_PREUPGRADE</code>,設 0 = 照舊不自動刪除)。每日與手動備份照舊合計保留 30 份。</li>
+      <li><strong>還原備份時先清空資料庫</strong>:以前在「系統管理」還原一份<strong>比較舊的版本做的備份</strong>(例如升級後想還原升級前備份),
+        新版多出來的資料表會擋住舊資料表,還原只做一半而失敗。v1.8.0 起還原前先清空資料庫,資料會和備份一模一樣;
+        還原前也會先確認備份檔完整,壞掉的檔案不會動到資料庫。</li>
+      </ul>
+      <p>要退回 v1.7.10,把 <code>IMAGE_TAG</code> 改回 v1.7.10 再 <code>pull</code>、<code>up -d</code> 即可。</p>
       <h2 id="升級到-v170容器一啟動就是一般使用者v14x-以前要分兩次升級">升級到 v1.7.0:容器一啟動就是一般使用者(v1.4.x 以前要分兩次升級)</h2>
       <p>v1.7.0 沒有資料表變更。依數位發展部公共程式平臺的源碼檢測修補:容器改用映像的 <code>USER</code> 指令,一啟動就是一般使用者,
       不再「先用 root 修好資料夾權限再降權」。</p>
@@ -307,6 +358,10 @@
       </ul>
       <hr />
       <h2 id="退回舊版升級後發現問題">退回舊版(升級後發現問題)</h2>
+      <blockquote>
+      <p>用<strong>升級程式</strong>升級的,直接再執行一次升級程式選「退回上一版」即可(見上方「最簡單的方式:升級程式」),
+      要不要還原資料庫它會自己判斷。以下是手動退回的方式。</p>
+      </blockquote>
       <p>因為資料與映像分離,換回舊版映像很單純:</p>
       <pre><code class="language-bash"># .env 改回舊版本號,例如 IMAGE_TAG=v1.1.0
       docker compose pull

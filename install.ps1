@@ -444,6 +444,12 @@ Write-Head '[3/5] 取得設定檔'
 Save-RemoteFile "$RawBase/docker-compose.yml" (Join-Path $dir 'docker-compose.yml')
 Save-RemoteFile "$RawBase/.env.example"       (Join-Path $dir '.env.example')
 Write-Ok '已下載 docker-compose.yml 與 .env.example'
+# 升級程式(v1.8.0):之後點兩下桌面的「升級排課系統」即可升級。下載失敗不影響安裝
+try {
+    Invoke-WebRequest -Uri "$RawBase/upgrade.ps1" -OutFile (Join-Path $dir 'upgrade.ps1') -UseBasicParsing
+    Write-Ok '已下載升級程式 upgrade.ps1'
+}
+catch { Write-Attn '升級程式 upgrade.ps1 下載失敗(不影響安裝,之後可以再下載)。' }
 
 $envPath = Join-Path $dir '.env'
 $needConfig = $true
@@ -524,6 +530,12 @@ if ($SkipStart) {
 
 $healthy = Start-Stack -Dir $dir -p $activePort
 
+# 桌面捷徑「升級排課系統」(由升級程式自己建立,捷徑內容與升級程式一致)
+$upgradeTool = Join-Path $dir 'upgrade.ps1'
+if (Test-Path $upgradeTool) {
+    $null = Invoke-Native 'powershell.exe' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $upgradeTool, '-ShortcutOnly', '-Path', $dir)
+}
+
 # ── 4. 完成 ──────────────────────────────────────────────────
 $suffix = if ($activePort -eq 80) { '' } else { ":$activePort" }
 $lan = Get-LanAddress
@@ -544,6 +556,7 @@ Write-Host ''
 Write-Note '登不進去或忘了管理員密碼:docker compose exec api python -m app.scripts.reset_admin(輸入新密碼即可)'
 Write-Note "安裝目錄:$dir"
 Write-Note "停止:docker compose down    重新啟動:docker compose up -d(需先 cd 到上面的目錄)"
+Write-Note '升級到新版:點兩下桌面的「升級排課系統」(升級前會先備份,失敗可以退回)'
 Write-Note "操作手冊與部署文件:$RepoUrl"
 Write-Host ''
 
