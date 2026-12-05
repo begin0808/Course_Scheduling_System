@@ -58,7 +58,8 @@ def relink(db: Session, timetable: Timetable) -> int:
         if old is None or old.timetable_id == timetable.id or on is None:
             return None
         no = period_no if period_no is not None else old.period_no
-        new = _find(index.get((old.course_assignment_id, on.isoweekday()), []), no)
+        # 同一門課、同一個星期(上課日對調時補課那天的星期和課表格子不同,看格子本身的星期)
+        new = _find(index.get((old.course_assignment_id, old.weekday), []), no)
         return new.id if new is not None else None
 
     moved = 0

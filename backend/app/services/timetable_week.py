@@ -45,11 +45,18 @@ class WeekCell:
     note: str               # 「代課(原:王師)」「陳師代」「調10/30_56」
 
 
+@dataclass(frozen=True, slots=True)
+class DayNote:
+    date: _Date
+    text: str               # 上課日對調(v1.7.10):「上午對調:上 12/11(五) 的課」
+
+
 @dataclass
 class TimetableWeek:
     monday: _Date
     dates: list[_Date] = field(default_factory=list)    # 週一到週日,畫面表頭寫日期用
     cells: list[WeekCell] = field(default_factory=list)
+    notes: list[DayNote] = field(default_factory=list)
 
 
 class TimetableWeekError(Exception):
@@ -138,6 +145,9 @@ def build(db: Session, semester_id: int, view: str, target_id: int, on: date) ->
         if not _in_term(semester, d):
             continue
         day = Day(db, semester_id, timetable.id, d)
+        note = day.swap_note([klass.id] if klass is not None else None)
+        if note:
+            result.notes.append(DayNote(d, note))
         if not day.entries:
             continue
         if klass is not None:

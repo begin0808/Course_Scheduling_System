@@ -131,6 +131,12 @@ const routes = [
         component: () => import('@/views/substitution/Suspensions.vue'),
       },
       {
+        // 上課日對調(v1.7.10)
+        path: 'day-swaps',
+        name: 'day-swaps',
+        component: () => import('@/views/substitution/DaySwaps.vue'),
+      },
+      {
         path: 'scheduling/versions',
         name: 'versions',
         component: () => import('@/views/scheduling/Versions.vue'),

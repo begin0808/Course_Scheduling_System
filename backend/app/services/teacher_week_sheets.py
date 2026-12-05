@@ -203,6 +203,8 @@ def day_cells(b: Builder, day: Day) -> dict[tuple[int, int], list[Item]]:
         teacher_ids = [at.teacher_id for at in a.teachers]
         label = _label(e)
         for p in range(e.period_no, e.period_no + e.span):
+            if not day.runs(e, p):
+                continue            # 不是今天的課(上課日對調、單雙週,v1.7.10)
             ordinal = b.ordinal(a.id, wd, p)
             off = day.suspended(e, p)
             if off is not None:                # 停課(v1.4.19):原本的課沒上

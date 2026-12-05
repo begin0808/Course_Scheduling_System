@@ -92,17 +92,17 @@ def freed(db: Session, s: ClassSuspension) -> FreedReport:
     day = s.start_date
     while day <= s.end_date:
         for e in entries:
-            if e.weekday != day.isoweekday() or not av.entry_runs_on(e, day):
+            if e.weekday not in av.swaps().weekdays(day):
                 continue
             a = e.assignment
             members = [classes[m.class_unit_id] for m in a.scheduling_unit.members
                        if m.class_unit_id in classes]
             for k in range(e.span):
                 pno = e.period_no + k
-                if cal.for_entry(e, day, pno) is None:
+                if not av.entry_runs_on(e, day, pno) or cal.for_entry(e, day, pno) is None:
                     continue
-                period = av.entry_period(e, pno)
-                slot = av.entry_slot(e, pno)
+                period = av.entry_period(e, pno, day)
+                slot = av.entry_slot(e, pno, day)
                 for tid in teachers_of.get(a.id, []):
                     key = (tid, day, pno, a.id)
                     if key in seen:

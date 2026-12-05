@@ -25,18 +25,16 @@ from datetime import date, time, timedelta
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.core.week_parity import runs_in_week, week_parity
 from app.models.basedata import ClassUnit
 from app.models.leave import AffectedPeriod, AffectedStatus, LeaveRequest, LeaveStatus
 from app.models.period import Period, PeriodTable, PeriodType
-from app.models.semester import Semester
 from app.models.substitution import Substitution, SubstitutionType
 from app.models.suspension import ClassSuspension
 from app.models.timetable import ScheduleEntry
+from app.services import day_swaps, swap_legs
 from app.services import period_tables as pt_service
 from app.services import settings as app_settings
 from app.services import suspensions as suspension_service
-from app.services import swap_legs
 from app.services.availability import published_timetable
 from app.services.slip_layout import school_title
 
@@ -85,6 +83,7 @@ class PatrolPage:
     last_ordinal: int
     classes: list[str] = field(default_factory=list)
     rows: list[PatrolRow] = field(default_factory=list)
+    note: str = ""            # 上課日對調(v1.7.10):「上午對調:上 12/11(五) 的課」
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,16 +167,17 @@ class Day:
     def __init__(self, db: Session, semester_id: int, timetable_id: int, on: date) -> None:
         self.db = db
         self.on = on
-        weekday = on.isoweekday()
-        semester = db.get(Semester, semester_id)
-        week = week_parity(semester.start_date if semester else None, on)
+        # 上課日對調(v1.7.10):週三改上週五的課時,週五的格子也算進來;每一節有沒有上問 runs()。
+        # 單雙週的課只在對應的那一週出現(v1.3.0),也在 runs() 裡判斷。
+        self.swaps = day_swaps.Calendar(db, semester_id, on, on)
+        weekdays = self.swaps.weekdays(on)
         self.entries = [
             e for e in db.scalars(
                 select(ScheduleEntry).where(
-                    ScheduleEntry.timetable_id == timetable_id, ScheduleEntry.weekday == weekday)
+                    ScheduleEntry.timetable_id == timetable_id,
+                    ScheduleEntry.weekday.in_(weekdays))
             )
-            # 單雙週的課只在對應的那一週出現在巡堂表上(v1.3.0)
-            if runs_in_week(e.assignment.week_parity, week)
+            if any(self.runs(e, p) for p in range(e.period_no, e.period_no + e.span))
         ]
         live = (
             LeaveRequest.status == LeaveStatus.registered.value,
@@ -219,6 +219,26 @@ class Day:
         # 停課日(v1.4.19):停課的課不上,優先於當天的調代課(停課是事後設的,設定時已提醒組長)
         self.calendar = suspension_service.Calendar(db, semester_id, on, on)
 
+    def runs(self, entry: ScheduleEntry, period_no: int) -> bool:
+        """這一格的這一節今天有沒有上(星期、單雙週、上課日對調)。"""
+        return self.swaps.entry_runs(entry, self.on, period_no)
+
+    def swap_note(self, class_ids: list[int] | None = None) -> str:
+        """這一天的對調說明「上午對調:上 12/11(五) 的課」;給了班級就只看和這些班有關的。"""
+        notes = []
+        for s in self.swaps.on(self.on):
+            if class_ids is not None and not s.whole_school and not (
+                    {c.id for c in s.classes} & set(class_ids)):
+                continue
+            other = s.other(self.on)
+            if other is None:
+                continue
+            who = "" if s.whole_school or class_ids is not None else day_swaps.target_text(
+                self.db, s)
+            notes.append(f"{who}{day_swaps.part_text(s)}對調:上 {day_swaps.day_text(other)} 的課"
+                         + (f"({s.reason})" if s.reason else ""))
+        return ";".join(notes)
+
     def suspended(self, entry: ScheduleEntry, period_no: int) -> ClassSuspension | None:
         """這一格的這一節停課嗎(這門課的每一班都停課才算)。"""
         return self.calendar.for_entry(entry, self.on, period_no) if self.calendar else None
@@ -228,7 +248,8 @@ class Day:
         """這一天所有的課都停課(例如全校校慶補假):巡堂表、教師週總表略過這一天。"""
         return bool(self.calendar) and all(
             self.suspended(e, p) is not None
-            for e in self.entries for p in range(e.period_no, e.period_no + e.span))
+            for e in self.entries for p in range(e.period_no, e.period_no + e.span)
+            if self.runs(e, p))
 
     def _lesson(self, entry: ScheduleEntry, period_no: int) -> _Lesson:
         a = entry.assignment
@@ -290,7 +311,7 @@ class Day:
         """
         out = []
         for e in self.entries:
-            if not (e.period_no <= period_no < e.period_no + e.span):
+            if not (e.period_no <= period_no < e.period_no + e.span) or not self.runs(e, period_no):
                 continue
             if any(m.class_unit_id == class_id for m in e.assignment.scheduling_unit.members):
                 out.append((e.course_assignment_id, self._lesson(e, period_no)))
@@ -362,6 +383,7 @@ def build(db: Session, semester_id: int, date_from: date, date_to: date) -> Patr
                         date=on, table_name=table.name if multi else "",
                         first_ordinal=half[0][0], last_ordinal=half[-1][0],
                         classes=[c.name for c in chunk],
+                        note=day.swap_note([c.id for c in chunk]),
                     )
                     for ordinal, period in half:
                         row = PatrolRow(ordinal=ordinal, name=period.name)

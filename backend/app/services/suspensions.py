@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.models.assignment import CourseAssignment
 from app.models.basedata import ClassUnit
+from app.models.day_swap import DaySwap
 from app.models.leave import (
     LEAVE_TYPE_CN,
     AffectedPeriod,
@@ -47,7 +48,7 @@ def period_text(s: ClassSuspension) -> str:
     return f"第 {lo} 節" if lo == hi else f"第 {lo}~{hi} 節"
 
 
-def target_text(s: ClassSuspension, all_classes: list[ClassUnit]) -> str:
+def target_text(s: ClassSuspension | DaySwap, all_classes: list[ClassUnit]) -> str:
     """「全校」「七年級」「七年級、801」:整個年級都選了就寫年級,其餘寫班名。
 
     年級依學制分開算(國中小:國小一年級與國中一年級是不同的年級)。

@@ -19,6 +19,7 @@ from app.api import (
     auth,
     backups,
     basedata,
+    day_swaps,
     demo,
     exports,
     homeroom_covers,
@@ -99,6 +100,7 @@ def env():
     application.include_router(substitution_log.router, prefix="/api")
     application.include_router(substitution_stats.router, prefix="/api")
     application.include_router(suspensions.router, prefix="/api")
+    application.include_router(day_swaps.router, prefix="/api")
     application.include_router(notifications.router, prefix="/api")
     application.include_router(settings_api.router, prefix="/api")
     application.include_router(backups.router, prefix="/api")

@@ -211,7 +211,15 @@ class WeekCellOut(BaseModel):
     note: str
 
 
+class WeekDayNoteOut(BaseModel):
+    """某一天的說明(v1.7.10 上課日對調:「上午對調:上 12/11(五) 的課」)。"""
+
+    date: _WeekDate
+    text: str
+
+
 class TimetableWeekOut(BaseModel):
     monday: _WeekDate
     dates: list[_WeekDate]
     cells: list[WeekCellOut]
+    notes: list[WeekDayNoteOut] = []

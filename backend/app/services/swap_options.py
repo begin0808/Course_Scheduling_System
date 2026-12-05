@@ -152,7 +152,7 @@ class SwapChecker:
         """不在學期內、或已經上過(補登除外)——清單上連灰色都不列,列了也沒意義。"""
         if self._out_of_term(when):
             return True
-        slot = self.av.entry_slot(entry, period_no)
+        slot = self.av.entry_slot(entry, period_no, when)
         return clock.is_past_slot(when, slot.end) and not self.backfill
 
     def _out_of_term(self, when: date) -> bool:
@@ -172,7 +172,7 @@ class SwapChecker:
         off = self.calendar.for_entry(entry, when, period_no)
         if off is not None:
             return f"這節{suspension_service.label(off)},不能補課"
-        slot = self.av.entry_slot(entry, period_no)
+        slot = self.av.entry_slot(entry, period_no, when)
         if self.av.is_on_leave(partner.id, when, slot):
             return f"{partner.name}這節也請假,這節課本身就需要安排,不能拿來對調"
         if (entry.id, when, period_no) in self._taken_slots():
@@ -212,7 +212,7 @@ class SwapChecker:
         off = self.calendar.for_entry(entry, when, period_no)
         if off is not None:
             return f"這節{suspension_service.label(off)},不能調課"
-        slot = self.av.entry_slot(entry, period_no)
+        slot = self.av.entry_slot(entry, period_no, when)
         if self.av.is_on_leave(owner.id, when, slot):
             return f"{owner.name}這節也請假,這節課本身就需要安排,不能拿來對調"
         if (entry.id, when, period_no) in self._taken_slots():
@@ -226,7 +226,7 @@ class SwapChecker:
         self, third: Teacher, entry: ScheduleEntry, when: date, period_no: int
     ) -> str | None:
         """丙這一節能不能來上課(自己有課、請假、已被安排代課都不行)。"""
-        return self.busy(third, when, self.av.entry_slot(entry, period_no))
+        return self.busy(third, when, self.av.entry_slot(entry, period_no, when))
 
     def busy(self, teacher: Teacher, when: date, slot: Interval) -> str | None:
         """這位老師這個時段能不能來上課;不能時寫原因(「林師這節自己有課(401 體育)」)。"""
@@ -418,16 +418,18 @@ def search(
             entry_classes = {m.class_unit_id for m in a.scheduling_unit.members}
             class_names = "、".join(m.class_unit.name for m in a.scheduling_unit.members)
             for when in dates:
-                if when.isoweekday() != entry.weekday or not av.entry_runs_on(entry, when):
+                if entry.weekday not in av.swaps().weekdays(when):
                     continue
                 for no in block_periods(av, entry):
+                    if not av.entry_runs_on(entry, when, no):
+                        continue    # 不是這一天的課(星期不對、單雙週、上課日對調)
                     if when == affected.date and no == affected.period_no:
                         continue
                     if checker.out_of_reach(entry, when, no):
                         continue
                     reason = checker.reason(partner, entry, when, no)
                     (sp.blocked if reason else sp.options).append(SwapOption(
-                        entry_id=entry.id, date=when, weekday=entry.weekday,
+                        entry_id=entry.id, date=when, weekday=when.isoweekday(),
                         period_no=no, period_name=_period_label(av, entry, no),
                         class_names=class_names,
                         subject_name=a.subject.name if a.subject else "",
@@ -561,15 +563,17 @@ def class_lessons(
             continue
         class_names = "、".join(m.class_unit.name for m in a.scheduling_unit.members)
         for when in dates:
-            if when.isoweekday() != entry.weekday or not av.entry_runs_on(entry, when):
+            if entry.weekday not in av.swaps().weekdays(when):
                 continue
             for no in block_periods(av, entry):
+                if not av.entry_runs_on(entry, when, no):
+                    continue
                 if when == affected.date and no == affected.period_no:
                     continue
                 if checker.out_of_reach(entry, when, no):
                     continue
                 out.append(Lesson(
-                    entry_id=entry.id, date=when, weekday=entry.weekday, period_no=no,
+                    entry_id=entry.id, date=when, weekday=when.isoweekday(), period_no=no,
                     period_name=_period_label(av, entry, no), class_names=class_names,
                     subject_name=a.subject.name if a.subject else "",
                     in_block=entry.span > 1, teacher_id=teacher.id, teacher_name=teacher.name,

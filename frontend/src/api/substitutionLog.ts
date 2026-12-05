@@ -87,6 +87,7 @@ export interface PatrolPage {
   last_ordinal: number
   classes: string[]
   rows: { ordinal: number; name: string; cells: PatrolCell[] }[]
+  note?: string // 上課日對調(v1.7.10):「上午對調:上 12/11(五) 的課」
 }
 export interface PatrolGroupList {
   date: string

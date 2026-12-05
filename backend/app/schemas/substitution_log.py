@@ -67,6 +67,7 @@ class PatrolPageOut(BaseModel):
     last_ordinal: int
     classes: list[str]
     rows: list[PatrolRowOut]
+    note: str = ""          # 上課日對調(v1.7.10):「上午對調:上 12/11(五) 的課」
 
 
 class PatrolGroupItemOut(BaseModel):
