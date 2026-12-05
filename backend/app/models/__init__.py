@@ -24,6 +24,7 @@ from app.models.basedata import (
     TeacherTimeRule,
 )
 from app.models.constraint import ConstraintConfig
+from app.models.day_swap import DaySwap
 from app.models.leave import (
     LEAVE_TYPE_CN,
     AffectedPeriod,
@@ -89,4 +90,5 @@ __all__ = [
     "SubstitutionType",
     "SUBSTITUTION_TYPE_CN",
     "ClassSuspension",
+    "DaySwap",
 ]

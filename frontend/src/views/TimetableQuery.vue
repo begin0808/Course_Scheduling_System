@@ -155,6 +155,11 @@ function isoDate(ts: number): string {
   const d = new Date(ts)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
+/** 「12/9(三)」 */
+function shortDay(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  return `${m}/${d}(${'日一二三四五六'[new Date(y, m - 1, d).getDay()]})`
+}
 function shiftWeek(n: number) {
   const base = weekTs.value ?? Date.now()
   const d = new Date(base)
@@ -269,6 +274,14 @@ const entries = computed<GridEntry[]>(() =>
           </n-space>
         </template>
         <n-text v-if="weekError" type="error" style="font-size: 12px">{{ weekError }}</n-text>
+      </n-space>
+      <n-space v-if="weekMode && weekData?.notes?.length" vertical size="small">
+        <n-tag
+          v-for="n in weekData.notes" :key="n.date" type="info" size="small"
+          data-testid="tq-week-swap"
+        >
+          {{ shortDay(n.date) }} {{ n.text }}
+        </n-tag>
       </n-space>
 
       <n-space align="center" :wrap="true">

@@ -215,6 +215,8 @@ export interface TimetableWeek {
   monday: string
   dates: string[]
   cells: WeekCell[]
+  /** 某一天的說明(v1.7.10 上課日對調:「上午對調:上 12/11(五) 的課」) */
+  notes?: { date: string; text: string }[]
 }
 export const getPublishedWeek = (
   semesterId: number, view: 'class' | 'teacher', targetId: number, on: string,

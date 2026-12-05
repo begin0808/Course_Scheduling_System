@@ -341,15 +341,17 @@ def _validate_swap(
     )
     if teaches is None:
         raise SubstitutionError(f"要對調的節次不是 {handler.name} 的課")
-    if swap_date.isoweekday() != entry.weekday:
-        raise SubstitutionError(
-            f"{swap_date} 是 {_wd(swap_date.isoweekday())},"
-            f"但對調的課在 {_wd(entry.weekday)},補課日期與該節課星期不符"
-        )
-    if not av.entry_runs_on(entry, swap_date):
+    period_no = entry.period_no if swap_period_no is None else swap_period_no
+    if not av.entry_runs_on(entry, swap_date, period_no):
+        if av.swaps().touches(swap_date):
+            raise SubstitutionError(f"{swap_date} 上課日對調,那一天的這一節沒有這堂課")
+        if swap_date.isoweekday() != entry.weekday:
+            raise SubstitutionError(
+                f"{swap_date} 是 {_wd(swap_date.isoweekday())},"
+                f"但對調的課在 {_wd(entry.weekday)},補課日期與該節課星期不符"
+            )
         week = "單週" if av.week_of(swap_date) == "odd" else "雙週"
         raise SubstitutionError(f"{swap_date} 是{week},那一週沒有這堂課(單雙週的課)")
-    period_no = entry.period_no if swap_period_no is None else swap_period_no
     if period_no not in block_periods(av, entry):
         raise SubstitutionError("指定的節次不在這堂課的時段內")
     if swap_date == affected.date and period_no == affected.period_no:
@@ -396,12 +398,14 @@ def _lesson_of(
         raise SubstitutionError(f"{what}不是 {affected.class_names} 的課(三角調課只限同一個班)")
     if [t.teacher_id for t in a.teachers] != [teacher.id]:
         raise SubstitutionError(f"{what}不是 {teacher.name} 一個人上的課")
-    if when.isoweekday() != entry.weekday:
-        raise SubstitutionError(
-            f"{when} 是 {_wd(when.isoweekday())},但{what}在 {_wd(entry.weekday)}")
-    if not av.entry_runs_on(entry, when):
-        raise SubstitutionError(f"{when} 那一週沒有{what}(單雙週的課)")
     no = entry.period_no if period_no is None else period_no
+    if not av.entry_runs_on(entry, when, no):
+        if av.swaps().touches(when):
+            raise SubstitutionError(f"{when} 上課日對調,那一天的這一節沒有{what}")
+        if when.isoweekday() != entry.weekday:
+            raise SubstitutionError(
+                f"{when} 是 {_wd(when.isoweekday())},但{what}在 {_wd(entry.weekday)}")
+        raise SubstitutionError(f"{when} 那一週沒有{what}(單雙週的課)")
     if no not in block_periods(av, entry):
         raise SubstitutionError(f"指定的節次不在{what}的時段內")
     if when == affected.date and no == affected.period_no:

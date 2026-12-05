@@ -17,6 +17,9 @@ M4-4 的今日看板、M4-2 的代課推薦都建立在這一層上。判斷一�
 不用 period_no——不同節次表的「第二節」時間不同(D7)。
 
 單雙週(v1.3.0):週課表裡單週/雙週的課,只在對應的那一週算「有課」。
+
+上課日對調(v1.7.10):週三和週五對調時,週三那天看的是週五的課。給了日期的查詢一律經過
+`_held`(問 `day_swaps.Calendar`),換過來的課用那一天的節次時間比對。
 """
 
 from collections.abc import Sequence
@@ -35,6 +38,7 @@ from app.models.semester import Semester
 from app.models.substitution import Substitution
 from app.models.suspension import ClassSuspension
 from app.models.timetable import ScheduleEntry, Timetable, TimetableStatus
+from app.services import day_swaps
 from app.services import period_tables as pt_service
 from app.services import suspensions as suspension_service
 
@@ -105,6 +109,7 @@ class Availability:
         # 教師時段設定裡「不可排」的 (教師, 星期, 節次號)(v1.7.5)
         self._unavailable: set[tuple[int, int, int]] | None = None
         self._calendar: suspension_service.Calendar | None = None
+        self._swaps: day_swaps.Calendar | None = None
         semester = db.get(Semester, semester_id)
         self.semester_start = semester.start_date if semester else None
 
@@ -112,10 +117,43 @@ class Availability:
         """when 是單週還是雙週(學期第一週為單週);不知道日期時回 None。"""
         return week_parity(self.semester_start, when) if when else None
 
-    def entry_runs_on(self, entry: ScheduleEntry, when: date) -> bool:
-        """這一格的課在 when 那一週有沒有上:單雙週的課只在對應的那一週。"""
-        a = self.db.get(CourseAssignment, entry.course_assignment_id)
-        return runs_in_week(a.week_parity if a else None, self.week_of(when))
+    def swaps(self) -> day_swaps.Calendar:
+        """這學期的上課日對調(v1.7.10)。"""
+        if self._swaps is None:
+            self._swaps = day_swaps.calendar_for(self.db, self.semester_id)
+        return self._swaps
+
+    def entry_runs_on(self, entry: ScheduleEntry, when: date, period_no: int | None = None) -> bool:
+        """這一格(的某一節)when 這一天有沒有上。
+
+        星期要對(含上課日對調)、單雙週的課只在對應的那一週。
+        """
+        return self.swaps().entry_runs(entry, when, period_no)
+
+    def _held(
+        self, iv: Interval, parity: str | None, assignment_id: int, when: date | None,
+    ) -> Interval | None:
+        """週課表上這一節,when 這一天有沒有上;有上就回那一天的時段。
+
+        換過來的課改成那一天的星期與節次時間。
+
+        沒給日期:只看週課表。那一天沒有對調:和原本一樣,單雙週不對就不算,星期留給 overlaps 比。
+        """
+        if when is None:
+            return iv
+        sw = self.swaps()
+        if not sw.touches(when):
+            return iv if runs_in_week(parity, self.week_of(when)) else None
+        a = self.db.get(CourseAssignment, assignment_id)
+        if a is None or not sw.runs(a, iv.weekday, when, iv.period_no):
+            return None
+        wd = when.isoweekday()
+        if iv.weekday == wd:
+            return iv
+        table_id = self._table_of_assignment(assignment_id)
+        p = self._period(table_id, wd, iv.period_no) if table_id else None
+        return Interval(wd, iv.period_no,
+                        p.start_time if p else iv.start, p.end_time if p else iv.end)
 
     # ── 停課日(v1.7.9):那一節停課的課不算有課 ──
     def suspended(self, assignment_id: int, when: date, period_no: int) -> ClassSuspension | None:
@@ -132,9 +170,9 @@ class Availability:
         self, teacher_id: int, slot: Interval, when: date,
     ) -> tuple[int, ClassSuspension] | None:
         """這位老師這個時段原本有課、但那一節停課 → (配課, 停課);代課推薦寫出「原本的課停課」。"""
-        week = self.week_of(when)
         for iv, parity, assignment_id in self._lesson_map().get(teacher_id, []):
-            if iv.overlaps(slot) and runs_in_week(parity, week):
+            held = self._held(iv, parity, assignment_id, when)
+            if held is not None and held.overlaps(slot):
                 off = self.suspended(assignment_id, when, iv.period_no)
                 if off is not None:
                     return assignment_id, off
@@ -180,12 +218,11 @@ class Availability:
 
     def lessons_at(self, slot: Interval, when: date) -> list[tuple[int, int]]:
         """when 這一天 slot 時段正在上課的 (教師, 配課);單雙週的課只看那一週,停課的課不算。"""
-        week = self.week_of(when)
         return [
             (teacher_id, a_id)
             for teacher_id, lessons in self._lesson_map().items()
             for iv, parity, a_id in lessons
-            if iv.overlaps(slot) and runs_in_week(parity, week)
+            if (held := self._held(iv, parity, a_id, when)) is not None and held.overlaps(slot)
             and self.suspended(a_id, when, iv.period_no) is None
         ]
 
@@ -313,21 +350,32 @@ class Availability:
         return Interval(affected.weekday, affected.period_no,
                         affected.start_time, affected.end_time)
 
-    def entry_period(self, entry: ScheduleEntry, period_no: int | None = None) -> Period | None:
+    def entry_period(
+        self, entry: ScheduleEntry, period_no: int | None = None, when: date | None = None,
+    ) -> Period | None:
         """課表格位的某一節在其班級節次表裡的那一節(取名稱、類型與起訖時間用)。
 
-        `period_no` 為空取起始節次;連堂格位可指定其中任一節。
+        `period_no` 為空取起始節次;連堂格位可指定其中任一節。給了 `when` 而那一天是別的星期
+        (上課日對調換過來的課),用那一天的節次;那一天沒有這一節才用原本的。
         """
         table_id = self._table_of_assignment(entry.course_assignment_id)
+        if not table_id:
+            return None
         no = entry.period_no if period_no is None else period_no
-        return self._period(table_id, entry.weekday, no) if table_id else None
+        if when is not None and when.isoweekday() != entry.weekday:
+            p = self._period(table_id, when.isoweekday(), no)
+            if p is not None:
+                return p
+        return self._period(table_id, entry.weekday, no)
 
-    def entry_slot(self, entry: ScheduleEntry, period_no: int | None = None) -> Interval:
-        """課表格位某一節的牆鐘區間;節次表查不到時退化為節次號。"""
+    def entry_slot(
+        self, entry: ScheduleEntry, period_no: int | None = None, when: date | None = None,
+    ) -> Interval:
+        """課表格位某一節的牆鐘區間;節次表查不到時退化為節次號。給了 `when` 就是那一天的時段。"""
         no = entry.period_no if period_no is None else period_no
-        p = self.entry_period(entry, no)
-        return Interval(entry.weekday, no,
-                        p.start_time if p else None, p.end_time if p else None)
+        p = self.entry_period(entry, no, when)
+        wd = when.isoweekday() if when is not None else entry.weekday
+        return Interval(wd, no, p.start_time if p else None, p.end_time if p else None)
 
     def is_on_leave(self, teacher_id: int, when: date, slot: Interval) -> bool:
         return self._on_leave(teacher_id, when, slot)
@@ -354,15 +402,15 @@ class Availability:
         released: Sequence[Interval] = (),
     ) -> tuple[Interval, int] | None:
         """同 `teaching_at`,另外回傳那堂課的配課 id(調課清單要寫出是哪一班、哪一科)。"""
-        week = self.week_of(when)
         for iv, parity, assignment_id in self._lesson_map().get(teacher_id, []):
-            if not (iv.overlaps(slot) and runs_in_week(parity, week)):
+            held = self._held(iv, parity, assignment_id, when)
+            if held is None or not held.overlaps(slot):
                 continue
-            if any(iv.overlaps(r) for r in released):
+            if any(held.overlaps(r) for r in released):
                 continue
             if when is not None and self.suspended(assignment_id, when, iv.period_no):
                 continue
-            return iv, assignment_id
+            return held, assignment_id
         return None
 
     def conflict_for(
@@ -397,6 +445,11 @@ class Availability:
 
     def teaches_on(self, teacher_id: int, weekday: int, when: date | None = None) -> bool:
         """該教師在某星期是否有課——用來判斷『當天已在校』(免多跑一趟)。"""
+        if when is not None and self.swaps().touches(when):
+            return any(
+                self._held(iv, parity, a_id, when) is not None
+                for iv, parity, a_id in self._lesson_map().get(teacher_id, [])
+            )
         week = self.week_of(when)
         return any(
             iv.weekday == weekday and runs_in_week(parity, week)

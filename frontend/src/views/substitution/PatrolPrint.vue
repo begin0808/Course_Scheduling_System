@@ -76,6 +76,7 @@ onMounted(async () => {
         <span>{{ dateLabel(page.date) }}</span>
         <span>{{ range(page.first_ordinal, page.last_ordinal) }}</span>
         <span v-if="page.table_name" class="table-name">({{ page.table_name }})</span>
+        <span v-if="page.note" class="table-name" data-testid="patrol-swap-note">{{ page.note }}</span>
       </h1>
 
       <table class="grid">
