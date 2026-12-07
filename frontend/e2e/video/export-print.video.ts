@@ -101,6 +101,19 @@ test('錄影:課表匯出與列印', async ({ browser }) => {
     await page.waitForTimeout(1200)
     await d.point(page.getByTestId('export-school'), 1000)
   })
+  await d.seg('week', async () => {
+    // v1.4.15:看某一週實際的課表(含調代課,異動標色)
+    await d.pick(page.getByTestId('tq-teacher'), '陳志明')
+    await page.waitForTimeout(600)
+    const input = page.getByTestId('tq-week').locator('input')
+    await d.click(input)
+    await input.pressSequentially(day, { delay: 70 })
+    await input.press('Enter')
+    await expect(page.getByTestId('tq-week-tag')).toBeVisible({ timeout: 20_000 })
+    await page.waitForTimeout(800)
+    await d.point(page.getByTestId('tq-week-tag'), 1500)
+    await d.point(page.getByTestId('tq-grid'), 2000)
+  })
 
   await d.seg('board', async () => {
     await d.menu('調代課', '今日調代課')
@@ -124,10 +137,20 @@ test('錄影:課表匯出與列印', async ({ browser }) => {
     const note = page.getByTestId('patrol-note').filter({ hasText: /\S/ }).first()
     if (await note.count()) await d.point(note, 2000)
   })
+  await d.seg('teacher-week', async () => {
+    // v1.4.14:全校教師週總表
+    await back()
+    await setDay(false)
+    await d.point(page.getByTestId('board-tw-weeks'), 1200)
+    await d.click(page.getByTestId('board-tw-print'))
+    await expect(page.getByTestId('tw-page').first()).toBeVisible({ timeout: 20_000 })
+    await page.waitForTimeout(4000)
+  })
   await d.seg('stats', async () => {
     await back()
     await d.menu('調代課', '代課鐘點統計')
     await expect(page.getByTestId('stats-summary')).toBeVisible({ timeout: 20_000 })
+    await d.point(page.getByTestId('stats-mode'), 1500)
     await d.point(page.getByTestId('stats-month'), 1000)
     await d.point(page.getByTestId('stats-summary'), 1500)
     await d.point(page.getByTestId('stats-export'), 1000)
