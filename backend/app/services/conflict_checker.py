@@ -367,7 +367,8 @@ def placements_for(
     span: int,
     room_id: int | None = None,
 ) -> list[Placement]:
-    """展開實際要放入的配課:跑班群組 → 群組內全部配課同格(span=1);
+    """展開實際要放入的配課:跑班群組 → 群組內全部配課同格、同樣的節數
+    (群組各門課的連堂結構本來就要相同;v1.8.3 以前一律寫成單節,分組課拖不出連堂);
     單雙週組 → 單週、雙週兩筆同格(可以是連堂,兩筆的連堂結構相同);單班 → 該配課。
 
     room_id 為「本次放入的場地」,只套用在被拖曳的那一筆配課上;
@@ -393,7 +394,7 @@ def placements_for(
             )
         )
         return [
-            Placement(s, weekday, period_no, 1, room_id if s.id == assignment.id else None)
+            Placement(s, weekday, period_no, span, room_id if s.id == assignment.id else None)
             for s in sibs
         ]
     return [Placement(assignment, weekday, period_no, span, room_id)]

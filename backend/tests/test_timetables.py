@@ -447,6 +447,33 @@ def test_h7_group_places_all_siblings_and_moves_together(env2):
     assert all(e["weekday"] == 2 and e["period_no"] == 3 for e in ents2)
 
 
+def test_h7_group_block_places_every_sibling_as_a_block(env2):
+    """v1.8.3 組長回報:分組課設 2 連堂,拖進工作台卻變成單節。"""
+    client, sid, tid, _ = env2
+    cids = [_class(client, sid, 7, f"70{i}")["id"] for i in (1, 2)]
+    g = client.post(f"/api/scheduling-units?semester_id={sid}",
+                    json={"name": "國際視野", "class_ids": cids}).json()
+    s = _subject(client, sid, "國際視野Writing")
+    ts = [_teacher(client, sid, n) for n in ("Sam", "Bene")]
+    aids = [_assign(client, sid, unit_id=g["id"], subject_id=s["id"], teacher_ids=[t["id"]],
+                    periods=3, blocks=[{"block_size": 2, "count_per_week": 1}])["id"]
+            for t in ts]
+
+    # 跨午休照樣擋下
+    assert "H6" in _codes(_check(client, tid, aids[0], 1, 3, span=2))
+    assert _place(client, tid, aids[0], 1, 1, span=2).status_code == 201
+    ents = _entries(client, tid)
+    assert sorted((e["course_assignment_id"], e["span"]) for e in ents) == [
+        (aids[0], 2), (aids[1], 2)]
+    # 連堂佔了第二節:別的課排第二節要撞班級
+    other = _assign(client, sid, class_id=cids[0], subject_id=_subject(client, sid, "國文")["id"],
+                    teacher_ids=[_teacher(client, sid, "李師")["id"]])
+    assert "H1" in _codes(_check(client, tid, other["id"], 1, 2))
+    # 剩下的 1 節是單節
+    assert _place(client, tid, aids[1], 2, 1).status_code == 201
+    assert _place(client, tid, aids[1], 3, 1).status_code == 409  # 已排滿 3 節
+
+
 def test_h7_group_rejected_if_any_member_conflicts(env2):
     """任一組(成員班級/教師)衝突則整組拒絕。"""
     client, sid, tid, _ = env2
