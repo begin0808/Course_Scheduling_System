@@ -24,6 +24,8 @@ import {
   trayTeachers, trayTitle,
 } from './workbenchTray'
 import type { TrayItem } from './workbenchTray'
+import { getHomeroomAdmin, whenText } from '@/api/homeroomSwaps'
+import type { HomeroomWindow } from '@/api/homeroomSwaps'
 
 const message = useMessage()
 
@@ -65,6 +67,12 @@ const gradeOptions = computed(() =>
 // 拖拉排課僅在班級視角進行;教師/場地視角為唯讀檢視(避免跨節次表的節次號對不齊)
 const readonly = computed(() => view.value !== 'class')
 
+const homeroomWin = ref<HomeroomWindow | null>(null)
+const homeroomBusy = computed(() => {
+  const w = homeroomWin.value
+  return !!w && w.timetable_id === ttId.value && (w.state === 'open' || w.state === 'upcoming')
+})
+
 async function loadSemester(id: number) {
   sid.value = id
   const [sem, as, cs, ts, rs] = await Promise.all([
@@ -81,6 +89,8 @@ async function loadSemester(id: number) {
   // 等拖第一張卡片時才建「草稿A」(ensureDraft)
   drafts.value = await listTimetables(id)
   ttId.value = drafts.value[0]?.id ?? null
+  // 這份草稿正開放給國小導師調整時提醒(v1.9.0);取不到不影響排課
+  homeroomWin.value = (await getHomeroomAdmin(id).catch(() => null))?.window ?? null
   classId.value = cs[0]?.id ?? null
   grade.value = cs[0]?.grade ?? null
   teacherId.value = ts[0]?.id ?? null
@@ -492,6 +502,11 @@ function onKey(ev: KeyboardEvent) {
     <n-alert v-if="!sid" type="info">請先建立學期並完成配課,再回此頁排課。</n-alert>
 
     <template v-else>
+      <n-alert v-if="homeroomBusy && homeroomWin" type="warning" data-testid="wb-homeroom">
+        「{{ homeroomWin.timetable_name }}」{{ homeroomWin.state === 'open' ? '正開放' : '將開放' }}給國小導師調整
+        (到 {{ whenText(homeroomWin.closes_at) }})。你在這裡改這份草稿沒問題,
+        但不要拿它重跑自動排課,導師換好的會被蓋掉。
+      </n-alert>
       <n-space align="center">
         <n-radio-group :value="view" @update:value="(v: 'class'|'teacher'|'room') => { view = v; onViewChange() }">
           <n-radio-button value="class" data-testid="wb-view-class">班級視角</n-radio-button>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { DragData, DropFeedback, GridEntry, PeriodCell } from './types'
+import type { CardMark, DragData, DropFeedback, GridEntry, PeriodCell } from './types'
 
 const props = withDefaults(defineProps<{
   periods: PeriodCell[]
@@ -11,6 +11,10 @@ const props = withDefaults(defineProps<{
   feedback?: DropFeedback | null // 父層回填的可放/衝突判定
   dayLabels?: Record<number, string> | null // 表頭改寫成日期(某一週實際課表,v1.4.15)
   compact?: boolean // 精簡:欄寬、格高縮小,排課工作台的年級檢視兩班並排用(v1.7.3)
+  // 點選互換用的卡片標記(以格位 id 為鍵,v1.9.0 導師調整課表):
+  // selected 選中的那節、ok 可以和它互換、no 不能換、fixed 不能動(科任、鎖定…)
+  marks?: Record<string, CardMark> | null
+  titles?: Record<string, string> | null // 卡片滑過去的說明(不能換的原因)
 }>(), {
   entries: () => [],
   numWeekdays: undefined,
@@ -19,6 +23,8 @@ const props = withDefaults(defineProps<{
   feedback: null,
   dayLabels: null,
   compact: false,
+  marks: null,
+  titles: null,
 })
 
 const emit = defineEmits<{
@@ -215,8 +221,12 @@ function onCellDrop(w: number, p: number, ev: DragEvent) {
               :class="{
                 'is-locked': entryAt(w, p)!.locked,
                 [`is-change-${entryAt(w, p)!.change}`]: !!entryAt(w, p)!.change,
+                [`is-mark-${marks?.[String(entryAt(w, p)!.id)]}`]: !!marks?.[String(entryAt(w, p)!.id)],
               }"
               :data-change="entryAt(w, p)!.change"
+              :data-mark="marks?.[String(entryAt(w, p)!.id)]"
+              :data-entry-id="entryAt(w, p)!.id"
+              :title="titles?.[String(entryAt(w, p)!.id)]"
               :draggable="cardDraggable(entryAt(w, p)!)"
               @dragstart="onCardDragStart(entryAt(w, p)!, $event)"
               @dragend="emit('dragend')"
@@ -306,6 +316,12 @@ function onCellDrop(w: number, p: number, ev: DragEvent) {
 .tg-card.is-change-pending { background: rgba(192, 88, 0, 0.10); border-color: rgba(192, 88, 0, 0.6); }
 .tg-card.is-change-pending .tg-subject, .tg-card.is-change-pending .tg-teacher { text-decoration: line-through; }
 .tg-card.is-change-pending .tg-note { color: #c05800; }
+/* 點選互換(v1.9.0):選中的那節、可以換的、不能換的、不能動的 */
+.tg-card.is-mark-selected { outline: 3px solid #0d7a43; outline-offset: -1px; background: rgba(24, 160, 88, 0.28); cursor: pointer; }
+.tg-card.is-mark-ok { outline: 2px dashed #0d7a43; outline-offset: -1px; cursor: pointer; }
+.tg-card.is-mark-movable { cursor: pointer; }
+.tg-card.is-mark-no { opacity: 0.45; cursor: not-allowed; }
+.tg-card.is-mark-fixed { background: rgba(128, 128, 128, 0.12); border-color: rgba(128, 128, 128, 0.4); cursor: default; }
 /* 精簡模式欄寬固定在卡片寬度內:衝堂原因等長字自動換行,不把整張課表撐寬 */
 .tg-compact .tg-grid { gap: 3px; min-width: 0; }
 .tg-compact .tg-reason {

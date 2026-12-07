@@ -48,3 +48,7 @@ export interface DropFeedback extends DropTarget {
 export interface DragEventPayload extends DropTarget {
   data: DragData | null
 }
+
+// 點選互換用的卡片標記(v1.9.0 導師調整課表):
+// selected 選中的那節、ok 可以和它互換、no 不能和它換、movable 可以選、fixed 不能動
+export type CardMark = 'selected' | 'ok' | 'no' | 'movable' | 'fixed'
