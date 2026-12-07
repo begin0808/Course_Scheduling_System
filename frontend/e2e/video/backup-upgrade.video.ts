@@ -4,7 +4,7 @@ import { Director, loadScript } from './director'
 
 // 操作示範影片 07:備份與升級。請用 scripts/video/build_video.py backup-upgrade 執行。
 // 任何已登入過的示範站都可以(會真的按一次「立即備份」)。升級的終端機畫面是示意,
-// 輸出格式取自實際的 docker compose。
+// 內容取自升級程式 upgrade.ps1 的實際輸出(v1.8.0 起;版本號、路徑換成一般學校會看到的樣子)。
 
 const OUT = process.env.VIDEO_OUT ?? ''
 const BASE = process.env.E2E_BASE_URL || 'http://localhost:8120'
@@ -13,22 +13,34 @@ const SIZE = { width: 1280, height: 720 }
 test.use({ baseURL: BASE })
 
 const UPGRADE = [
-  '# 1) 先在系統裡按「立即備份」',
-  '# 2) 下載新版的 docker-compose.yml(容器組成可能有變動)',
-  '$ curl -fsSLO https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/docker-compose.yml',
-  '# 3) 編輯 .env,把 IMAGE_TAG 改成新版本',
-  '$ grep IMAGE_TAG .env',
-  'IMAGE_TAG=v1.4.8',
-  '# 4) 拉新映像並重啟',
-  '$ docker compose pull',
-  ' ✔ Image ghcr.io/begin0808/course_scheduling_system-api:v1.4.8     Pulled',
-  ' ✔ Image ghcr.io/begin0808/course_scheduling_system-worker:v1.4.8  Pulled',
-  ' ✔ Image ghcr.io/begin0808/course_scheduling_system-web:v1.4.8     Pulled',
-  '$ docker compose up -d',
-  ' ✔ Container scheduling-api-1         Healthy',
-  ' ✔ Container scheduling-worker-1      Started',
-  ' ✔ Container scheduling-worker-ops-1  Started',
-  ' ✔ Container scheduling-web-1         Healthy',
+  '',
+  '  排課與調代課系統 · 升級程式',
+  '  ─────────────────────────────',
+  '',
+  '  目前版本:v1.7.10',
+  '  最新版本:v1.8.0',
+  '    桌面捷徑:C:\\Users\\組長\\Desktop\\升級排課系統.lnk',
+  '',
+  '  1. 升級到 v1.8.0',
+  '  0. 離開',
+  '  請選擇: ⏎ 1',
+  '    這個版本改了什麼:https://github.com/begin0808/Course_Scheduling_System/releases/tag/v1.8.0',
+  '    升級時系統會暫停幾分鐘,請先確認沒有人正在排課或匯出。',
+  '  確定要從 v1.7.10 升級到 v1.8.0 嗎?(Y/n) ⏎ Y',
+  '',
+  '  [1/5] 升級前備份',
+  '  ✓ 已備份:backup_20261207_143012_preupgrade.dump',
+  '  [2/5] 保存目前的設定',
+  '  ✓ 已保存在 C:\\Users\\組長\\scheduling\\.upgrade\\next',
+  '  [3/5] 下載 v1.8.0 的設定檔',
+  '  ✓ docker-compose.yml 已更新,.env 的 IMAGE_TAG 改為 v1.8.0',
+  '  [4/5] 下載 v1.8.0 的映像(視網路速度約需數分鐘)',
+  '  ✓ 映像下載完成',
+  '  [5/5] 啟動 v1.8.0',
+  '',
+  '  已升級到 v1.8.0',
+  '    升級前的備份:backup_20261207_143012_preupgrade.dump(在「系統管理 → 資料備份與還原」)',
+  '    有問題要退回 v1.7.10:再執行一次升級程式,選「退回上一版」。',
 ]
 
 test('錄影:備份與升級', async ({ browser }) => {
@@ -82,7 +94,7 @@ test('錄影:備份與升級', async ({ browser }) => {
     if (await latest.count()) await d.point(latest, 1500)
   })
   await d.seg('upgrade', async () => {
-    await d.terminal('主機的終端機(示意)', UPGRADE)
+    await d.terminal('升級排課系統(示意)', UPGRADE)
     await page.waitForTimeout(1500)
   })
   await d.seg('after', async () => {

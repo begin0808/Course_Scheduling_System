@@ -122,7 +122,19 @@ test('錄影:第一次設定', async ({ browser, request }) => {
   })
   await d.seg('teachers-upload', async () => {
     await d.hideSheet()
+    // v1.6.0 起:勾了才建帳號,每位老師各自產生初始密碼,匯入後跳出清單
+    await d.click(page.locator('.n-checkbox', { hasText: '同時建立教師登入帳號' }))
     await upload('teachers.xlsx')
+  })
+  await d.seg('accounts', async () => {
+    const dlg = page.getByTestId('initial-passwords')
+    await expect(dlg).toBeVisible({ timeout: 20_000 })
+    await page.waitForTimeout(600)
+    await d.point(dlg.getByTestId('initial-password').first(), 1800)
+    await d.point(dlg.getByTestId('initial-passwords-download'), 1200)
+    await d.point(dlg.getByTestId('initial-passwords-print'), 1500)
+    await d.click(dlg.getByTestId('initial-passwords-close'))
+    await expect(dlg).toBeHidden()
   })
   await d.seg('classes-sheet', async () => {
     await clearUpload()

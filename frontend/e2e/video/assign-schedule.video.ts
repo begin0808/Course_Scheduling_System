@@ -98,11 +98,25 @@ test('錄影:配課與自動排課', async ({ browser }) => {
     await d.point(page.getByTestId('teacher-load'), 1500)
     await d.point(page.getByTestId('teacher-load').locator('.n-tag', { hasText: '超鐘點' }).first(), 1500)
   })
+  await d.seg('overtime', async () => {
+    // v1.7.7:超鐘點標在哪一班、哪一科,以及畢業後還剩幾節
+    await d.click(page.getByTestId('overtime-open'))
+    const ot = page.getByTestId('overtime-modal')
+    await expect(ot.getByTestId('overtime-row').first()).toBeVisible({ timeout: 20_000 })
+    await d.point(ot.getByTestId('overtime-row').first(), 2500)
+    await d.point(ot.getByTestId('overtime-grad'), 2500)
+    await page.keyboard.press('Escape')
+    await expect(ot).toBeHidden()
+  })
 
   await d.seg('auto-open', async () => {
     await d.menu('排課作業', '自動排課')
     await expect(page.getByTestId('as-start')).toBeEnabled({ timeout: 20_000 })
     await d.point(page.getByText('排課前置檢查').first(), 1500)
+  })
+  await d.seg('rules', async () => {
+    // v1.6.1:同班同科目每日節數上限
+    await d.point(page.getByTestId('as-daily-cap'), 2000)
   })
   await d.seg('auto-run', async () => {
     await d.click(page.getByTestId('as-start'))

@@ -113,7 +113,11 @@ test('錄影:請假與代課', async ({ browser }) => {
     await expect(card).toBeVisible({ timeout: 20_000 })
     await d.click(card.getByTestId('sub-handle').first())
     await expect(page.getByTestId('sub-candidate').first()).toBeVisible({ timeout: 20_000 })
-    await d.point(page.getByTestId('sub-pick').first(), 1500)
+    // v1.7.6 處理方式移到最上面;v1.7.4 可以直接打名字找人
+    await d.point(page.getByTestId('sub-substitute'), 1500)
+    await d.point(page.getByTestId('sub-candidate').first(), 1500)
+    await d.point(page.getByTestId('sub-find-teacher'), 1500)
+    await d.point(page.getByTestId('sub-pick').first(), 1000)
     await d.point(page.getByTestId('sub-funding'), 1000)
   })
   await d.seg('assign', async () => {

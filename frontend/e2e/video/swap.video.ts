@@ -86,7 +86,14 @@ test('錄影:調課', async ({ browser }) => {
   await d.seg('partners', async () => {
     await expect(panel.getByTestId('sub-swap-option').first()).toBeVisible({ timeout: 20_000 })
     await d.point(panel.getByTestId('sub-swap-partner').first(), 1500)
-    await d.point(panel.getByTestId('sub-swap-weeks'), 1500)
+    await d.point(panel.getByTestId('sub-swap-weeks'), 1200)
+    await d.point(panel.getByTestId('sub-swap-start'), 1200) // v1.4.12 從哪週開始找
+    const blocked = panel.getByTestId('sub-swap-blocked-toggle').first()
+    if (await blocked.count()) await d.point(blocked, 1500)
+  })
+  await d.seg('triangle', async () => {
+    // v1.4.20 三角調課:這裡只指出按鈕,操作另有影片 10
+    await d.point(panel.getByTestId('sub-swap-mode-triangle'), 2500)
   })
   await d.seg('pick', async () => {
     await d.click(panel.getByTestId('sub-swap-option').first())

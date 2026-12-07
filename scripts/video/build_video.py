@@ -54,15 +54,19 @@ def duration(work: Path, name: str) -> float:
 
 # ── 0. 示範用的匯入檔 ─────────────────────────────────────
 def write_fixtures(script: dict, work: Path) -> None:
-    """講稿裡的 fixtures 寫成 xlsx:前三列是欄名/說明/範例(匯入時會略過),第四列起是資料。"""
+    """講稿裡的 fixtures 寫成 xlsx:前三列是欄名/說明/範例(匯入時會略過),第四列起是資料。
+
+    v1.7.2 起匯入只略過「第一格以『必填』開頭」的說明列與和範本一模一樣的範例列,
+    所以說明列照範本以「必填」開頭,範例列留空(空白列一律略過)。
+    """
     from openpyxl import Workbook
 
     for name, fx in script.get("fixtures", {}).items():
         wb = Workbook()
         ws = wb.active
         ws.append(fx["columns"])
-        ws.append(["說明"] + [""] * (len(fx["columns"]) - 1))
-        ws.append(["範例"] + [""] * (len(fx["columns"]) - 1))
+        ws.append(["必填"] + [""] * (len(fx["columns"]) - 1))
+        ws.append([""] * len(fx["columns"]))
         for row in fx["rows"]:
             ws.append(row)
         wb.save(work / name)
@@ -150,6 +154,30 @@ def build_srt(script: dict, starts: dict[str, float], durs: dict[str, float]) ->
 
 
 # ── 3. 合成 ─────────────────────────────────────────────────
+def touch_created(path: Path) -> None:
+    """把 Windows 的「建立日期」改成現在。
+
+    覆蓋舊檔(連先刪再建也一樣,NTFS 的 file tunneling)會沿用舊檔的建立日期,
+    檔案總管的「日期」欄看起來就像影片沒更新。其他系統沒有這個問題,不處理。
+    """
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    k32 = ctypes.windll.kernel32
+    k32.CreateFileW.restype = wintypes.HANDLE
+    h = k32.CreateFileW(str(path), 0x0100, 0x7, None, 3, 0x80, None)  # FILE_WRITE_ATTRIBUTES, OPEN_EXISTING
+    if h == wintypes.HANDLE(-1).value:
+        return
+    try:
+        now = wintypes.FILETIME()
+        k32.GetSystemTimeAsFileTime(ctypes.byref(now))
+        k32.SetFileTime(h, ctypes.byref(now), None, None)
+    finally:
+        k32.CloseHandle(h)
+
+
 def mux(script: dict, work: Path, out_mp4: Path) -> None:
     timeline = json.loads((work / "timeline.json").read_text(encoding="utf-8"))
     durs = json.loads((work / "durations.json").read_text(encoding="utf-8"))
@@ -182,6 +210,8 @@ def mux(script: dict, work: Path, out_mp4: Path) -> None:
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(work / "final.mp4", out_mp4)
     shutil.copy(work / "subs.srt", out_mp4.with_suffix(".srt"))
+    for f in (out_mp4, out_mp4.with_suffix(".srt")):
+        touch_created(f)
     print(f"完成:{out_mp4}({video_len:.0f} 秒)")
 
 
