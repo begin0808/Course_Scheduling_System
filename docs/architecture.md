@@ -33,6 +33,7 @@
 | 請假登記 | ✅ | ✅(可代登) | 檢視 | ✅(登記本人) |
 | 查詢課表(班級/教師/場地) | ✅ | ✅ | ✅ | ✅(全校可見或僅本人,可設定) |
 | 鐘點統計報表 | ✅ | ✅ | ✅ | 僅本人 |
+| 國小導師調整課表(v1.9.0) | ✅ | ✅(開放、退回) | 檢視 | 國小班導師:開放期間互換自己班、自己的課 |
 
 - 角色採 RBAC,一人可兼多角色(例:教學組長同時是教師)。
 - 「教務主任核可」為可開關的流程節點,預設關閉(多數學校由教學組長直接發布)。
@@ -172,6 +173,8 @@ erDiagram
     SUBSTITUTION ||--o{ NOTIFICATION : "通知"
     USER ||--o{ USER_ROLE : "角色"
     USER ||--o| TEACHER : "綁定"
+    SEMESTER ||--o| HOMEROOM_WINDOW : "導師調整開放期間"
+    TIMETABLE ||--o{ HOMEROOM_SWAP : "導師互換紀錄"
 ```
 
 ### 2.2 核心實體定義
@@ -199,6 +202,7 @@ erDiagram
 | `substitution` | 調代課處置 | 類型:`substitute`(代課)/`swap`(調課)/`merge`(併班)/`self_study`(自習)/`cancel`(不處理);代課教師、是否計鐘點、經費來源標記。調課另記補課那一節:`swap_date`、`swap_period_no`、`swap_entry_id`(**已發布課表的格子**)。格子屬於某一份課表,學期中重新發布時新課表每一格都是新的一列,所以**發布時要把這學期的調課接到新課表**「同一配課、同一星期、涵蓋該節」的格子(`services/swap_relink.py`,v1.4.18);接不上(那堂課被搬走)的維持原樣,發布回傳 `swap_unlinked` 提醒組長重排。週課表、巡堂表、調課清單都以 `swap_entry_id` 比對已發布課表,沒接上就畫不出補課那一節、也可能重複調課。遷移 0020 只改資料:把升級前已發生的接回目前已發布的課表。**三角調課**(v1.4.20,遷移 0022):`tri_teacher_id`(丙)與 `tri_date`/`tri_period_no`/`tri_entry_id`(乙原本那一節,改由丙上);`swap_*` 仍是「請假的老師回來上的那一節」,此時是丙的課。三格記在同一筆,撤回一起撤。各處要逐格處理一律用 `services/swap_legs.py`(原本是誰、誰來上、上什麼、自己空出哪一節),不要自己拼 `swap_*`/`tri_*`;可行組合的搜尋與檢查在 `swap_options.triangle_search`,與送出時的 `substitutions._validate_triangle` 共用 `SwapChecker` |
 | `class_suspension` | **停課日**(v1.4.19,遷移 0021) | 起訖日期、對象(`whole_school`,或經 `class_suspension_classes` 指定班級;畫面上勾年級 = 勾整個年級的班)、範圍(`from_ordinal`~`to_ordinal`:第幾節,只數一般課,依各班自己的節次表換算;兩個都空 = 整天)、說明。判斷集中在 `services/suspensions.py`:**一門課的每一個班都停課才算停課**(合班、跑班還有一班要上,老師就要去)。效果:請假展開時不列受影響節次(回傳 `skipped`「停課(…)」)、整天停課的班不產生代導、調課清單不能拿停課的那一節補課;`patrol_sheets.Day` 把停課的課標「停課」並**優先於當天的調代課**,全校整天停課的日子巡堂表與教師週總表略過。停課是事後設的,之前已安排的調代課**不自動改**(可能已通知老師),儲存時回傳 `conflicts` 讓組長自行撤回或改成「不處理」 |
 | `day_swap` | **上課日對調**(v1.7.10,遷移 0023) | 兩個日期(`date_a`、`date_b`)、範圍(`part`:`all_day`/`morning`/`afternoon`,以 12:00 為界、依各班自己那一天的節次表判斷)、對象(`whole_school`,或經 `day_swap_classes` 指定班級)、說明。甲日對調範圍內的班上乙日**同一節次號**的課,反之亦然。判斷集中在 `services/day_swaps.py` 的 `Calendar.runs(assignment, weekday, day, period_no)`:一門課的**每一個班**都換成同一天才跟著換(合班、跑班只有部分班級在範圍內就留在原本那天);單雙週看原本那一天的週別;沒有任何對調時等同「星期相同且單雙週相符」。請假展開、`Availability`(代課推薦、併班、調課)、調課驗證與清單、`patrol_sheets.Day`(巡堂表、週課表、教師週總表、即時概況)、停課空出來的老師都經過它;換過來的課用那一天的節次時間比對。同一天、同一班、時段重疊的對調只能有一筆。存檔前 `POST /day-swaps/check` 列出 `problems`(老師同一節兩堂、換過來的課落在不可排時段、那一天沒有這一節)與 `conflicts`(那兩天已登記的請假節次與調課,**不自動改**)。一邊換用「對調 + 停課日」表達,不另設欄位 |
+| `homeroom_window` / `homeroom_swap` | **國小導師調整課表**(v1.9.0,遷移 0024) | `homeroom_window` 每學期至多一筆(`uq(semester_id)`):開放哪份草稿(`timetable_id`)、`opens_at`/`closes_at`(到分,存 UTC;畫面送來不帶時區的時間當學校時區)。狀態由讀取時推導:upcoming/open/closed,那份課表不是草稿就是 published。提早結束 = 截止改成現在。`homeroom_swap` 是導師每次互換一筆:兩格的 id(不設外鍵,組長之後刪改格位仍留紀錄)、換之前的位置與節次名稱、科目、`reverted_at`。**導師身分不另存**:這學期 `class_unit.track = elementary` 的 `homeroom_teacher`(教師資料在職、`teacher.user_id` 綁定登入帳號),每學期跟著班級設定變。只能互換自己班(單班排課單位)、只有自己一位教師的兩格不同科目、同長度的課,不能動鎖定、群組、單雙週的課,也不能排進空堂;互換後教師與班級佔用的時段不變,只需 `conflict_checker.check_placements` 兩格一起檢查連堂、H10 每日上限、場地。退回要求兩格仍在互換後的位置(否則請先退回後面的)。服務在 `services/homeroom_swaps.py` |
 | `notification` | 通知 | 站內+Email(v2 經 channel adapter 加 LINE/webhook);類型、收件人、已讀狀態 |
 | `user` / `user_role` | 帳號與角色 | 本地帳密(bcrypt);角色:admin / director(教務主任)/ scheduler(教學組長)/ teacher |
 | `audit_log` | 操作軌跡 | 誰在何時改了什麼(排課異動、調代課指派必記) |
