@@ -77,14 +77,10 @@ async function loadSemester(id: number) {
   allTables.value = sem.period_tables
   defaultTable.value = sem.period_tables.find((p) => p.is_default) ?? sem.period_tables[0] ?? null
 
+  // 還沒有課表時先不建草稿(v1.8.4):只是切過來看看(例如寒暑假輔導學期)不該多一份資料,
+  // 等拖第一張卡片時才建「草稿A」(ensureDraft)
   drafts.value = await listTimetables(id)
-  if (drafts.value.length === 0) {
-    const created = await createTimetable(id, '草稿A')
-    drafts.value = await listTimetables(id)
-    ttId.value = created.id
-  } else {
-    ttId.value = drafts.value[0].id
-  }
+  ttId.value = drafts.value[0]?.id ?? null
   classId.value = cs[0]?.id ?? null
   grade.value = cs[0]?.grade ?? null
   teacherId.value = ts[0]?.id ?? null
@@ -94,7 +90,31 @@ async function loadSemester(id: number) {
 }
 
 async function refreshTimetable() {
-  if (ttId.value) tt.value = await getTimetable(ttId.value)
+  tt.value = ttId.value ? await getTimetable(ttId.value) : null
+}
+
+/** 這個學期還沒有課表:拖第一張卡片時才建「草稿A」。同時拖多次只建一份。 */
+let creatingDraft: Promise<number | null> | null = null
+function ensureDraft(): Promise<number | null> {
+  if (ttId.value) return Promise.resolve(ttId.value)
+  const semesterId = sid.value
+  if (!semesterId) return Promise.resolve(null)
+  creatingDraft ??= (async () => {
+    try {
+      const created = await createTimetable(semesterId, '草稿A')
+      if (sid.value !== semesterId) return null  // 已切到別的學期
+      drafts.value = await listTimetables(semesterId)
+      ttId.value = created.id
+      await refreshTimetable()
+      return created.id
+    } catch (err) {
+      message.error((err as ApiError).detail || '無法建立草稿')
+      return null
+    } finally {
+      creatingDraft = null
+    }
+  })()
+  return creatingDraft
 }
 
 async function loadPeriods() {
@@ -228,6 +248,7 @@ function clearDrag() {
 function onTrayDragStart(item: TrayItem, ev: DragEvent) {
   const data: WbDrag = { source: 'tray', assignmentId: item.a.id, span: item.span }
   dragging.value = data
+  void ensureDraft()
   ev.dataTransfer?.setData('application/json', JSON.stringify(data))
   if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move'
 }
@@ -256,7 +277,7 @@ function feedbackFor(classId: number): WbFeedback | null {
 
 async function onCheck(p: { weekday: number; period_no: number }, boardClassId?: number) {
   const d = dragging.value
-  if (!d || !ttId.value) return
+  if (!d) return
   const key = `${boardClassId ?? ''}:${p.weekday}-${p.period_no}`
   if (key === lastKey) return // dragover 會連續觸發,同格只查一次
   lastKey = key
@@ -267,8 +288,10 @@ async function onCheck(p: { weekday: number; period_no: number }, boardClassId?:
     return
   }
   const token = ++checkToken
+  const ttIdNow = await ensureDraft()
+  if (!ttIdNow || token !== checkToken) return
   try {
-    const res = await checkConflict(ttId.value, {
+    const res = await checkConflict(ttIdNow, {
       course_assignment_id: d.assignmentId, weekday: p.weekday, period_no: p.period_no,
       span: d.span, ...(d.source === 'grid' ? { ignore_entry_id: d.entryId as number } : {}),
     })
@@ -282,11 +305,12 @@ async function onCheck(p: { weekday: number; period_no: number }, boardClassId?:
 
 async function onDrop(p: { weekday: number; period_no: number }, boardClassId?: number) {
   const d = dragging.value
-  if (!d || !ttId.value) return
-  const id = ttId.value
+  if (!d) return
   clearDrag()
   const wrong = wrongClass(d, boardClassId)
   if (wrong) { message.warning(`${wrong},請排進那一班的課表`); return }
+  const id = await ensureDraft()
+  if (!id) return
   try {
     if (d.source === 'tray') {
       const before = new Set((tt.value?.entries ?? []).map((e) => e.id))
@@ -441,6 +465,9 @@ function onKey(ev: KeyboardEvent) {
         v-if="drafts.length" :value="ttId" :options="draftOptions"
         style="width: 140px" @update:value="onDraftChange"
       />
+      <n-text v-else-if="sid" depth="3" style="font-size: 12px" data-testid="wb-no-draft">
+        還沒有草稿,拖第一堂課進課表時會建立「草稿A」
+      </n-text>
       <n-button size="small" data-testid="wb-undo" :disabled="!undoStack.length" @click="doUndo">
         復原 (Ctrl+Z)
       </n-button>

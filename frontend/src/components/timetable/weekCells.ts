@@ -37,3 +37,19 @@ export function dayLabels(week: TimetableWeek): Record<number, string> {
   })
   return out
 }
+
+/**
+ * 「看某一週」右上的標籤:調代課的格子數,加上上課日對調的天數(v1.8.4)。
+ * 對調那天的格子本身是「正常」的課(只是換成另一天的課表),所以要另外算 notes。
+ */
+export function weekChangeText(week: TimetableWeek): { text: string; changed: boolean } {
+  const cells = week.cells.filter((c) => c.kind !== 'normal').length
+  const swapDays = week.notes?.length ?? 0
+  const parts = [
+    ...(cells ? [`${cells} 節異動`] : []),
+    ...(swapDays ? [`${swapDays} 天上課日對調`] : []),
+  ]
+  return parts.length
+    ? { text: `這週有 ${parts.join('、')}`, changed: true }
+    : { text: '這週沒有異動', changed: false }
+}

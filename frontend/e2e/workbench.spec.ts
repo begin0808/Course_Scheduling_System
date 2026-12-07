@@ -67,7 +67,8 @@ test('排課工作台:衝突紅框、拖放排課、鎖定、拖回移除、Ctrl
     teachers: [{ teacher_id: wang.id, is_lead: true }], block_rules: [],
   })
 
-  // ── 進入工作台(首次載入自動建立草稿)──
+  // ── 進入工作台(v1.8.4 起進來不會自動建草稿,先用 API 建好)──
+  await post(`/api/timetables?semester_id=${sid}`, { name: '草稿A' })
   await page.goto('/scheduling/workbench')
   await page.locator('.n-base-selection').first().click()
   await page.locator('.n-base-select-option', { hasText: `${YEAR} 學年度第 1 學期` }).click()
