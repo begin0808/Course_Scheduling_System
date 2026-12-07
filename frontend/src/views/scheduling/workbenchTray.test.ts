@@ -3,7 +3,8 @@ import type { Assignment } from '@/api/assignments'
 import type { ClassUnit } from '@/api/basedata'
 import type { PeriodTable } from '@/api/semesters'
 import {
-  belongsTo, classesInGrade, gradesOf, matchTray, periodTableOf, trayClasses, trayItemsFor,
+  belongsTo, classesInGrade, gradesOf, matchTray, nextSpan, periodTableOf, trayClasses,
+  trayItemsFor,
 } from './workbenchTray'
 
 function cls(id: number, grade: number, name: string, periodTableId: number | null = null): ClassUnit {
@@ -15,7 +16,7 @@ function cls(id: number, grade: number, name: string, periodTableId: number | nu
 let nextId = 1
 function asg(
   classes: ClassUnit[], subject: string, teacher: string, periods: number,
-  opts: { unitId?: number; parity?: 'odd' | 'even'; block?: number } = {},
+  opts: { unitId?: number; parity?: 'odd' | 'even'; block?: number; blocks?: number[] } = {},
 ): Assignment {
   const id = nextId++
   return {
@@ -29,7 +30,8 @@ function asg(
     subject: { id, name: subject }, periods_per_week: periods,
     required_room_type: null, room_id: null, lock_room: false,
     teachers: [{ teacher_id: id, is_lead: true, name: teacher }],
-    block_rules: opts.block ? [{ block_size: opts.block, count_per_week: 1 }] : [],
+    block_rules: (opts.blocks ?? (opts.block ? [opts.block] : []))
+      .map((size) => ({ block_size: size, count_per_week: 1 })),
     week_parity: opts.parity ?? null,
   }
 }
@@ -53,11 +55,23 @@ describe('年級檢視的未排課務', () => {
     const a1 = asg([c31], '國語', '甲導師', 5)
     const a2 = asg([c31], '藝文', '李老師', 3, { block: 2 })
     const a3 = asg([c32], '體育', '陳老師', 2)
-    const placed = new Map([[a1.id, 5], [a2.id, 2]])
+    const placed = new Map([[a1.id, [1, 1, 1, 1, 1]], [a2.id, [2]]])
     const items = trayItemsFor([a1, a2, a3], [31, 32], placed)
     expect(items.map((x) => [x.a.subject.name, x.remaining, x.span])).toEqual([
       ['藝文', 1, 1], ['體育', 2, 1],
     ])
+  })
+
+  it('兩條連堂規則:4 連堂排好後,下一張是 2 連堂(v1.8.2)', () => {
+    const a = asg([c31], '自然', '謝老師', 6, { blocks: [4, 2] })
+    expect(trayItemsFor([a], [31], new Map()).map((x) => x.span)).toEqual([4])
+    const items = trayItemsFor([a], [31], new Map([[a.id, [4]]]))
+    expect(items.map((x) => [x.remaining, x.span])).toEqual([[2, 2]])
+    // 先排 2 連堂也一樣:接著是 4 連堂
+    expect(nextSpan(a, [2], 4)).toBe(4)
+    // 兩條都排完,剩下的才是單節
+    const b = asg([c31], '藝文', '李老師', 7, { blocks: [4, 2] })
+    expect(nextSpan(b, [4, 2], 1)).toBe(1)
   })
 
   it('跑班群組只列一次,卡片寫出各班;單雙週組合成一張卡片', () => {

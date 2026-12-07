@@ -687,16 +687,19 @@ class _Model:
                 for xv, cand in zip(self.x[(ci, li)], self.cands[(ci, li)], strict=True):
                     if (cand.weekday, cand.period_no) == (f.weekday, f.period_no):
                         lits.append(xv)
+            relax = self.relax if self._is_soft("H9") else None
             if not lits:
+                if relax is not None:
+                    continue  # 放寬鎖定:這一格本來就排不進去,當作搬走(v1.8.2)
                 raise SolverInputError(
                     f"鎖定的格位(配課 {f.assignment_id} 週{f.weekday} 第 {f.period_no} 格,"
                     f"{f.span} 節)不是合法的排課位置"
                 )
-            if self._is_soft("H9") and self.relax is not None:
+            if relax is not None:
                 # 放寬:允許這一格被搬走,但代價高昂
                 moved = self.m.new_bool_var(f"r9_{f.assignment_id}_{f.weekday}_{f.period_no}")
                 self.m.add(sum(lits) + moved == 1)
-                self.relaxed.append(self.relax.violation_penalty * moved)
+                self.relaxed.append(relax.violation_penalty * moved)
                 continue
 
             self.m.add(sum(lits) == 1)

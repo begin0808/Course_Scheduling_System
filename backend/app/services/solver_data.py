@@ -23,6 +23,7 @@ from app.models.period import Period, PeriodTable, PeriodType
 from app.models.semester import Semester
 from app.models.timetable import ScheduleEntry, Timetable
 from app.services import period_tables as pt_service
+from app.solver.locked_blocks import merge_locked_singles
 from app.solver.problem import (
     DEFAULT_WEIGHTS,
     MAX_WEIGHT,
@@ -261,7 +262,7 @@ def load_problem(
             )
         )
 
-    return Problem(
+    problem = Problem(
         semester_id=semester_id,
         semester_label=semester.label,
         is_tutoring=semester.is_tutoring,
@@ -273,3 +274,5 @@ def load_problem(
         assignments=assignments,
         fixed_entries=fixed,
     )
+    # 相鄰的鎖定單節湊成配課要的連堂(v1.8.2:以前工作台只排得出第一條連堂規則)
+    return merge_locked_singles(problem)

@@ -32,6 +32,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from app.solver import preflight
+from app.solver.locked_blocks import describe_lengths, unmatched_locked
 from app.solver.model_builder import (
     RELAXABLE_CODES,
     RELAXABLE_NAMES,
@@ -403,6 +404,26 @@ def _unavailable_cause(problem: Problem, tag: ConstraintTag, _config: SolverConf
 def _locked_cause(problem: Problem, tag: ConstraintTag, _config: SolverConfig) -> Cause:
     locked = [f for f in problem.fixed_entries if f.locked]
     by_id = {a.id: a for a in problem.assignments}
+    odd = [f for f in unmatched_locked(problem) if f.assignment_id in by_id]
+    if odd:
+        # v1.8.2:鎖定的格位長度和連堂規則對不上,直接說是哪幾格,不要只列前三格
+        a = by_id[odd[0].assignment_id]
+        cells = "、".join(
+            _cell_label(problem, a, f.weekday, f.period_no)
+            for f in odd if f.assignment_id == a.id
+        )
+        kind = "單節" if odd[0].span == 1 else f"{odd[0].span}連堂"
+        names = "、".join(c.name for c in problem.classes_of(a))
+        more = f"(另有 {len({f.assignment_id for f in odd}) - 1} 門課也是)" if len(
+            {f.assignment_id for f in odd}) > 1 else ""
+        return Cause(
+            "H9", "semester", tag.scope_id, RELAXABLE_NAMES["H9"],
+            f"{names}「{a.subject_name}」鎖定的 {cells} 是{kind},"
+            f"但配課設定是 {describe_lengths(a)},對不上{more}",
+            "在排課工作台把這幾格拖回清單、改用連堂卡片重新排,或解除這幾格的鎖定",
+            _relaxable("H9"),
+            {"locked": len(locked), "unmatched": len(odd)},
+        )
     sample = "、".join(
         f"「{by_id[f.assignment_id].subject_name}」"
         f"{_cell_label(problem, by_id[f.assignment_id], f.weekday, f.period_no)}"

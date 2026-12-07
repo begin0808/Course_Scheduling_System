@@ -192,9 +192,11 @@ function weekTag(p?: 'odd' | 'even' | null): '單' | '雙' | undefined {
 
 // ── 未排課務(班級視角)──
 const placedByAssignment = computed(() => {
-  const m = new Map<number, number>()
+  const m = new Map<number, number[]>()
   for (const e of tt.value?.entries ?? []) {
-    m.set(e.course_assignment_id, (m.get(e.course_assignment_id) ?? 0) + e.span)
+    const spans = m.get(e.course_assignment_id) ?? []
+    spans.push(e.span)
+    m.set(e.course_assignment_id, spans)
   }
   return m
 })

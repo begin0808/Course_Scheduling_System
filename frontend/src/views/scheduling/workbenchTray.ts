@@ -10,9 +10,25 @@ import type { PeriodTable } from '@/api/semesters'
 // pair:單雙週組的另一週那筆。兩筆一起排進同一格,清單上合成一張卡片(v1.3.0)
 export interface TrayItem { a: Assignment; remaining: number; span: number; pair?: Assignment }
 
-/** 這些班級的未排課務(剩餘節數 > 0)。年級模式依班級順序排列,同一班照配課順序。 */
+/**
+ * 下一張卡片排幾節:照配課的連堂規則,找第一條還沒排滿、剩下節數也夠的(v1.8.2)。
+ * 以前只看第一條規則,「4連堂×1、2連堂×1」排完 4 連堂後剩下的 2 節變成單節,
+ * 拖進去的兩個單節和連堂規則對不上,自動排課就排不出來。
+ */
+export function nextSpan(a: Assignment, placedSpans: number[], remaining: number): number {
+  for (const b of a.block_rules) {
+    const done = placedSpans.filter((s) => s === b.block_size).length
+    if (done < b.count_per_week && remaining >= b.block_size) return b.block_size
+  }
+  return 1
+}
+
+/**
+ * 這些班級的未排課務(剩餘節數 > 0)。年級模式依班級順序排列,同一班照配課順序。
+ * placed:每筆配課已排的格位各佔幾節(連堂一格算一個數字,例如 [4, 1])。
+ */
 export function trayItemsFor(
-  assignments: Assignment[], classIds: number[], placed: Map<number, number>,
+  assignments: Assignment[], classIds: number[], placed: Map<number, number[]>,
 ): TrayItem[] {
   const order = new Map(classIds.map((id, i) => [id, i]))
   const rank = (a: Assignment) =>
@@ -22,9 +38,9 @@ export function trayItemsFor(
   for (const a of mine) {
     if (a.week_parity === 'even' && mine.some(
       (o) => o.scheduling_unit.id === a.scheduling_unit.id && o.week_parity === 'odd')) continue
-    const remaining = a.periods_per_week - (placed.get(a.id) ?? 0)
-    const b = a.block_rules[0]
-    const span = b && remaining >= b.block_size ? b.block_size : 1
+    const spans = placed.get(a.id) ?? []
+    const remaining = a.periods_per_week - spans.reduce((n, s) => n + s, 0)
+    const span = nextSpan(a, spans, remaining)
     const pair = a.week_parity === 'odd'
       ? mine.find((o) => o.scheduling_unit.id === a.scheduling_unit.id && o.week_parity === 'even')
       : undefined
