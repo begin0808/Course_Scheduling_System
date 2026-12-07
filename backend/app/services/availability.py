@@ -95,6 +95,9 @@ class Availability:
     """一個學期的可用性查詢器。批次撈好課表/請假/處置,供推薦引擎逐一比對。
 
     只建構一次、重複查詢:代課推薦要對全校教師逐一判斷同一個時段。
+
+    **它是建構當下的快照**:查過的課表、請假、已接手的節次都記在實例上(v1.8.1,三角調課
+    要問上千次)。寫入請假或代課之後要重新建構,不要拿舊的實例判斷。
     """
 
     def __init__(self, db: Session, semester_id: int, timetable: Timetable | None = None) -> None:
@@ -110,6 +113,16 @@ class Availability:
         self._unavailable: set[tuple[int, int, int]] | None = None
         self._calendar: suspension_service.Calendar | None = None
         self._swaps: day_swaps.Calendar | None = None
+        # 同一次查詢會對同一門課、同一天反覆問「這節那天有沒有上」(三角調課一次問上千次)。
+        # 有上課日對調或停課的日子,每問一次都要讀配課與班級;記在這裡,同一次查詢只讀一次。
+        # 配課要自己留著:session 的 identity map 是弱參照,沒人引用的物件會被回收,
+        # 下次 db.get 又得重查一次(連同 selectin 的班級)。
+        self._assignments: dict[int, CourseAssignment | None] = {}
+        self._held_memo: dict[tuple[Interval, str | None, int, date], Interval | None] = {}
+        self._assignment_table: dict[int, int | None] = {}
+        # 某位老師某一天的請假時間窗、已接手的節次:同一天的每一節都要問,一天查一次
+        self._leave_rows: dict[tuple[int, date], list[tuple]] = {}
+        self._covering_rows: dict[tuple[int, date], tuple[list, list, list]] = {}
         semester = db.get(Semester, semester_id)
         self.semester_start = semester.start_date if semester else None
 
@@ -130,21 +143,35 @@ class Availability:
         """
         return self.swaps().entry_runs(entry, when, period_no)
 
+    def _assignment(self, assignment_id: int) -> CourseAssignment | None:
+        if assignment_id not in self._assignments:
+            self._assignments[assignment_id] = self.db.get(CourseAssignment, assignment_id)
+        return self._assignments[assignment_id]
+
     def _held(
         self, iv: Interval, parity: str | None, assignment_id: int, when: date | None,
+    ) -> Interval | None:
+        if when is None:
+            return iv
+        key = (iv, parity, assignment_id, when)
+        if key not in self._held_memo:
+            self._held_memo[key] = self._held_on(iv, parity, assignment_id, when)
+        return self._held_memo[key]
+
+    def _held_on(
+        self, iv: Interval, parity: str | None, assignment_id: int, when: date,
     ) -> Interval | None:
         """週課表上這一節,when 這一天有沒有上;有上就回那一天的時段。
 
         換過來的課改成那一天的星期與節次時間。
 
-        沒給日期:只看週課表。那一天沒有對調:和原本一樣,單雙週不對就不算,星期留給 overlaps 比。
+        沒給日期:只看週課表(`_held` 直接回傳)。那一天沒有對調:和原本一樣,
+        單雙週不對就不算,星期留給 overlaps 比。
         """
-        if when is None:
-            return iv
         sw = self.swaps()
         if not sw.touches(when):
             return iv if runs_in_week(parity, self.week_of(when)) else None
-        a = self.db.get(CourseAssignment, assignment_id)
+        a = self._assignment(assignment_id)
         if a is None or not sw.runs(a, iv.weekday, when, iv.period_no):
             return None
         wd = when.isoweekday()
@@ -164,7 +191,7 @@ class Availability:
         if not self._calendar:
             return None
         return self._calendar.for_assignment(
-            self.db.get(CourseAssignment, assignment_id), when, period_no)
+            self._assignment(assignment_id), when, period_no)
 
     def freed_lesson(
         self, teacher_id: int, slot: Interval, when: date,
@@ -227,11 +254,15 @@ class Availability:
         ]
 
     def _table_of_assignment(self, assignment_id: int) -> int | None:
-        a = self.db.get(CourseAssignment, assignment_id)
-        if a is None or not a.scheduling_unit.members:
-            return None
-        table = pt_service.resolve_period_table(self.db, a.scheduling_unit.members[0].class_unit)
-        return table.id if table else None
+        if assignment_id not in self._assignment_table:
+            a = self._assignment(assignment_id)
+            if a is None or not a.scheduling_unit.members:
+                self._assignment_table[assignment_id] = None
+            else:
+                table = pt_service.resolve_period_table(
+                    self.db, a.scheduling_unit.members[0].class_unit)
+                self._assignment_table[assignment_id] = table.id if table else None
+        return self._assignment_table[assignment_id]
 
     def _period(self, table_id: int, weekday: int, period_no: int) -> Period | None:
         if table_id not in self._table_periods:
@@ -250,19 +281,21 @@ class Availability:
         後者只在「有課的節次」才存在——一位老師請整天假、而該節恰好是他的空堂時,
         affected_period 不會涵蓋那一格,但他人確實不在,不能被找來代課。
         """
-        rows = self.db.execute(
-            select(LeaveRequest.start_date, LeaveRequest.start_time,
-                   LeaveRequest.end_date, LeaveRequest.end_time)
-            .where(
-                LeaveRequest.teacher_id == teacher_id,
-                LeaveRequest.status == LeaveStatus.registered.value,
-                LeaveRequest.start_date <= when,
-                LeaveRequest.end_date >= when,
-                # 未請假的調課:人在學校,不算請假(v1.4.5)
-                LeaveRequest.leave_type != LeaveType.swap_only.value,
-            )
-        ).all()
-        for start_date, start_time, end_date, end_time in rows:
+        key = (teacher_id, when)
+        if key not in self._leave_rows:
+            self._leave_rows[key] = list(self.db.execute(
+                select(LeaveRequest.start_date, LeaveRequest.start_time,
+                       LeaveRequest.end_date, LeaveRequest.end_time)
+                .where(
+                    LeaveRequest.teacher_id == teacher_id,
+                    LeaveRequest.status == LeaveStatus.registered.value,
+                    LeaveRequest.start_date <= when,
+                    LeaveRequest.end_date >= when,
+                    # 未請假的調課:人在學校,不算請假(v1.4.5)
+                    LeaveRequest.leave_type != LeaveType.swap_only.value,
+                )
+            ).all())
+        for start_date, start_time, end_date, end_time in self._leave_rows[key]:
             # 只有假期頭尾兩天受時間限制,中間整天(與 leaves.expand 同一套語意)
             begin = start_time if when == start_date else None
             finish = end_time if when == end_date else None
@@ -270,15 +303,13 @@ class Availability:
                 return True
         return False
 
-    # ── 當日已接手:已被指派代別班/調課到那個時段 ──
-    def _already_covering(self, teacher_id: int, when: date, slot: Interval) -> str | None:
-        """已經被安排在這個時段去上別班的課 → 去上哪一班(「代 702 國文」);沒有回 None。
-
-        寫出是哪一班(v1.4.21,組長回報「三角調課抓不到某位老師」):只寫「已被安排代其他課」,
-        組長不知道要去哪裡找那一筆。
-        """
+    def _covering(self, teacher_id: int, when: date) -> tuple[list, list, list]:
+        """這位老師這一天已經接手的節次(代課、調課補課、三角調課),一天查一次。"""
+        key = (teacher_id, when)
+        if key in self._covering_rows:
+            return self._covering_rows[key]
         # (a) 身為其他受影響節次的代課/接手者
-        rows = self.db.execute(
+        rows = list(self.db.execute(
             select(AffectedPeriod.weekday, AffectedPeriod.period_no,
                    AffectedPeriod.start_time, AffectedPeriod.end_time,
                    AffectedPeriod.class_names, AffectedPeriod.subject_name)
@@ -289,14 +320,11 @@ class Availability:
                 LeaveRequest.status == LeaveStatus.registered.value,
                 AffectedPeriod.date == when,
             )
-        ).all()
-        for weekday, period_no, start, end, classes, subject in rows:
-            if slot.overlaps(Interval(weekday, period_no, start, end)):
-                return f"代 {classes} {subject}".strip()
+        ).all())
         # (b) 身為調課的補課者(swap 的甲方,補在 swap_date)。
         # **補課方是該筆調課「請假的當事人」**,不是 handler(乙);必須以
         # AffectedPeriod→LeaveRequest.teacher_id 比對,否則會把全校在該時段都誤判為已佔用。
-        swaps = self.db.execute(
+        swaps = list(self.db.execute(
             select(Substitution.swap_period_no, Substitution.swap_class_names,
                    Substitution.swap_subject_name)
             .join(AffectedPeriod, Substitution.affected_period_id == AffectedPeriod.id)
@@ -307,12 +335,9 @@ class Availability:
                 LeaveRequest.status == LeaveStatus.registered.value,
                 AffectedPeriod.status != AffectedStatus.cancelled.value,
             )
-        ).all()
-        for swap_period_no, classes, subject in swaps:
-            if swap_period_no == slot.period_no:  # 調課補課以節次號記錄
-                return f"回 {classes} {subject} 調課補課".replace("  ", " ")
+        ).all())
         # (c) 三角調課的丙:來上乙原本那一節(tri_date,v1.4.20)
-        tris = self.db.execute(
+        tris = list(self.db.execute(
             select(Substitution.tri_period_no, Substitution.tri_class_names,
                    Substitution.tri_subject_name)
             .join(AffectedPeriod, Substitution.affected_period_id == AffectedPeriod.id)
@@ -323,7 +348,24 @@ class Availability:
                 LeaveRequest.status == LeaveStatus.registered.value,
                 AffectedPeriod.status != AffectedStatus.cancelled.value,
             )
-        ).all()
+        ).all())
+        self._covering_rows[key] = (rows, swaps, tris)
+        return rows, swaps, tris
+
+    # ── 當日已接手:已被指派代別班/調課到那個時段 ──
+    def _already_covering(self, teacher_id: int, when: date, slot: Interval) -> str | None:
+        """已經被安排在這個時段去上別班的課 → 去上哪一班(「代 702 國文」);沒有回 None。
+
+        寫出是哪一班(v1.4.21,組長回報「三角調課抓不到某位老師」):只寫「已被安排代其他課」,
+        組長不知道要去哪裡找那一筆。
+        """
+        rows, swaps, tris = self._covering(teacher_id, when)
+        for weekday, period_no, start, end, classes, subject in rows:
+            if slot.overlaps(Interval(weekday, period_no, start, end)):
+                return f"代 {classes} {subject}".strip()
+        for swap_period_no, classes, subject in swaps:
+            if swap_period_no == slot.period_no:  # 調課補課以節次號記錄
+                return f"回 {classes} {subject} 調課補課".replace("  ", " ")
         for tri_period_no, classes, subject in tris:
             if tri_period_no == slot.period_no:
                 return f"去 {classes} {subject} 三角調課".replace("  ", " ")
