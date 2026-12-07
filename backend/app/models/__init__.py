@@ -25,6 +25,7 @@ from app.models.basedata import (
 )
 from app.models.constraint import ConstraintConfig
 from app.models.day_swap import DaySwap
+from app.models.homeroom_swap import HomeroomSwap, HomeroomWindow
 from app.models.leave import (
     LEAVE_TYPE_CN,
     AffectedPeriod,
@@ -91,4 +92,6 @@ __all__ = [
     "SUBSTITUTION_TYPE_CN",
     "ClassSuspension",
     "DaySwap",
+    "HomeroomWindow",
+    "HomeroomSwap",
 ]

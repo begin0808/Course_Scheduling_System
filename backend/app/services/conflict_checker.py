@@ -425,3 +425,17 @@ def check_conflict(
     checker = _Checker(db, timetable, daily_subject_cap)
     placements = placements_for(db, assignment, weekday, period_no, span, room_id)
     return checker.check(placements, ignore_entry_ids or set())
+
+
+def check_placements(
+    db: Session,
+    timetable: Timetable,
+    placements: list[Placement],
+    ignore_entry_ids: set[int],
+) -> list[Conflict]:
+    """一次檢查好幾格要放的位置(例:導師互換兩節課,v1.9.0)。
+
+    被搬動的格位放進 ignore_entry_ids;每日上限與自動排課用同一個值。
+    """
+    cap = load_config(db, timetable.semester_id).daily_subject_cap
+    return _Checker(db, timetable, cap).check(placements, ignore_entry_ids)

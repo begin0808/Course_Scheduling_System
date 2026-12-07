@@ -23,6 +23,7 @@ from app.api import (
     demo,
     exports,
     homeroom_covers,
+    homeroom_swaps,
     imports,
     leaves,
     notifications,
@@ -97,6 +98,7 @@ def env():
     application.include_router(leaves.router, prefix="/api")
     application.include_router(substitutions.router, prefix="/api")
     application.include_router(homeroom_covers.router, prefix="/api")
+    application.include_router(homeroom_swaps.router, prefix="/api")
     application.include_router(substitution_log.router, prefix="/api")
     application.include_router(substitution_stats.router, prefix="/api")
     application.include_router(suspensions.router, prefix="/api")
