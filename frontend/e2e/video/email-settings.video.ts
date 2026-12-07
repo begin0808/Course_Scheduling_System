@@ -81,7 +81,16 @@ test('錄影:Email 通知設定', async ({ browser }) => {
   await d.seg('teacher-email', async () => {
     await d.menu('基礎資料', '教師/班級/科目/場地')
     await page.waitForTimeout(1200)
-    await d.point(page.locator('.data-table, .n-data-table').first(), 2000)
+    await d.point(page.locator('.data-table, .n-data-table').first(), 600)
+    // 講到「逐筆補上」時打開一位老師的「編輯」,指著 Email 欄(只示範,不存檔)
+    await d.at(4.2)
+    await d.click(page.getByTestId('teacher-edit').first())
+    const email = page.getByTestId('teacher-email')
+    await expect(email).toBeVisible({ timeout: 10_000 })
+    await d.point(email, 600)
+    await d.at(10.5)
+    await page.keyboard.press('Escape')
+    await expect(email).toBeHidden({ timeout: 10_000 })
   })
   await d.seg('outro', async () => {
     await d.card('Email 通知設定', '更多說明請看使用手冊')

@@ -30,7 +30,9 @@ test('錄影:課表匯出與列印', async ({ browser }) => {
   const sem = (await get(page, '/api/semesters'))
     .find((s: { academic_year: number; term: number }) => s.academic_year === YEAR && s.term === TERM)
   expect(sem, '示範站沒有學期:請先錄 02~04').toBeTruthy()
-  const leaves = await get(page, `/api/leaves?semester_id=${sem.id}`)
+  // 只看還有效的假單(撤銷的也會列出來,當天看板是空的)
+  const leaves = (await get(page, `/api/leaves?semester_id=${sem.id}`))
+    .filter((l: { status: string }) => l.status === 'registered')
   expect(leaves.length, '示範站沒有請假:請先錄 04(leave-substitute)').toBeGreaterThan(0)
   const day: string = leaves[0].start_date
   // 影片裡示範匯出 702 的 PNG。伺服器渲染要十幾秒,又會拖慢錄影的畫格,
@@ -111,8 +113,13 @@ test('錄影:課表匯出與列印', async ({ browser }) => {
     await input.press('Enter')
     await expect(page.getByTestId('tq-week-tag')).toBeVisible({ timeout: 20_000 })
     await page.waitForTimeout(800)
-    await d.point(page.getByTestId('tq-week-tag'), 1500)
-    await d.point(page.getByTestId('tq-grid'), 2000)
+    await d.point(page.getByTestId('tq-week-tag'), 600)
+    // 講到顏色時指著上方的顏色說明(以前直接捲到課表,說明出了畫面),再指一格有異動的課
+    await d.at(6.0)
+    await d.point(page.getByText('藍:代課、併班'), 2000)
+    await d.point(page.locator('[data-change]').first(), 1500)
+    await d.at(11.6)  // 老師登入也看得到自己這週的變動
+    await d.point(page.getByTestId('tq-grid'), 600)
   })
 
   await d.seg('board', async () => {
