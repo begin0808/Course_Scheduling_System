@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { TimetableWeek } from '@/api/timetables'
 import type { PeriodCell } from './types'
-import { dayLabels, weekEntries } from './weekCells'
+import { dayLabels, weekChangeText, weekEntries } from './weekCells'
 
 const periods: PeriodCell[] = [
   { weekday: 3, period_no: 1, name: '早自習', type: 'morning' },
@@ -40,5 +40,21 @@ describe('weekEntries', () => {
 
   it('表頭寫日期', () => {
     expect(dayLabels(week([]))[3]).toBe('11/25(三)')
+  })
+})
+
+describe('weekChangeText', () => {
+  it('沒有異動', () => {
+    expect(weekChangeText(week([{}]))).toEqual({ text: '這週沒有異動', changed: false })
+  })
+
+  it('只有上課日對調:格子都是正常的課,也要算異動', () => {
+    const w = { ...week([{}]), notes: [{ date: '2026-11-25', text: '上午對調:上 11/27(五) 的課' }] }
+    expect(weekChangeText(w)).toEqual({ text: '這週有 1 天上課日對調', changed: true })
+  })
+
+  it('調代課和上課日對調都有', () => {
+    const w = { ...week([{ kind: 'cover' }, { kind: 'swap' }, {}]), notes: [{ date: '2026-11-25', text: '對調' }] }
+    expect(weekChangeText(w).text).toBe('這週有 2 節異動、1 天上課日對調')
   })
 })

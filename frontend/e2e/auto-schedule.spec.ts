@@ -229,8 +229,10 @@ test('部分排課排入大部分課務,並列出未排清單', async ({ page })
 })
 
 // 設定精靈建好的學期沒有任何課表:以前「來源草稿」是空的、「開始排課」按不下去也沒說原因
-// (錄操作示範影片時發現)。現在跟排課工作台一樣,進來就自動建「草稿A」。
-test('自動排課:新學期還沒有課表時,自動建立草稿A,可以直接開始排課', async ({ page }) => {
+// (錄操作示範影片時發現)。v1.4.8 改成進來就自動建「草稿A」;v1.8.4 再改成按「開始排課」才建,
+// 只是打開這頁不會多一份草稿。排完「來源草稿」要停在剛才那份,不跳回第一份。
+test('自動排課:新學期還沒有課表時,按開始排課才建立草稿A,排完來源草稿不跳走', async ({ page }) => {
+  test.setTimeout(120_000)
   const YEAR = 180
   await login(page)
   await page.request.patch('/api/wizard/state', { data: { completed: true } })
@@ -248,14 +250,28 @@ test('自動排課:新學期還沒有課表時,自動建立草稿A,可以直接�
 
   await page.goto('/scheduling/auto')
   await selectSemester(page, YEAR)
-  await expect(page.getByTestId('as-source')).toContainText('草稿A')
+  await expect(page.getByTestId('as-new-draft')).toBeVisible()
   await expect(page.getByTestId('as-start')).toBeEnabled()
   await expect(page.getByTestId('as-no-draft')).toHaveCount(0)
+  // 只是打開這頁:一份課表都還沒建
+  const none = await (await page.request.get(`/api/timetables?semester_id=${sem.id}`)).json()
+  expect(none).toHaveLength(0)
 
-  // 課表都發布了(沒有草稿)就不再自動建,改提示去「版本與發布」複製
+  // 按「開始排課」才建草稿A,排完來源草稿仍是草稿A(不是新產生的結果)
+  await page.getByTestId('as-start').click()
+  await expect(page.getByTestId('as-status')).toHaveText('已完成', { timeout: 90_000 })
+  await expect(page.getByTestId('as-done')).toContainText('草稿A 自排結果')
+  await expect(page.getByTestId('as-source')).toContainText('草稿A(')
+  await expect(page.getByTestId('as-source')).not.toContainText('自排結果')
+  await expect(page.getByTestId('as-new-draft')).toHaveCount(0)
+
+  // 課表都發布了(沒有草稿)就不再建,改提示去「版本與發布」複製
   const tts = await (await page.request.get(`/api/timetables?semester_id=${sem.id}`)).json()
-  expect(tts.map((x: { name: string }) => x.name)).toEqual(['草稿A'])
-  const pub = await page.request.post(`/api/timetables/${tts[0].id}/publish?force=true`)
+  expect(tts.map((x: { name: string }) => x.name).sort()).toEqual(['草稿A', '草稿A 自排結果'])
+  const result = tts.find((x: { name: string }) => x.name === '草稿A 自排結果')
+  expect((await page.request.delete(`/api/timetables/${result.id}`)).ok()).toBeTruthy()
+  const source = tts.find((x: { name: string }) => x.name === '草稿A')
+  const pub = await page.request.post(`/api/timetables/${source.id}/publish?force=true`)
   expect(pub.ok()).toBeTruthy()
   await page.reload()
   await selectSemester(page, YEAR)

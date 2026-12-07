@@ -6,7 +6,7 @@ import {
 import { computed, onMounted, ref, watch } from 'vue'
 import { crossTableNote, extraRows } from '@/components/timetable/crossTable'
 import { mergeGroups } from '@/components/timetable/groupCells'
-import { dayLabels, weekEntries } from '@/components/timetable/weekCells'
+import { dayLabels, weekChangeText, weekEntries } from '@/components/timetable/weekCells'
 import TimetableGrid from '@/components/timetable/TimetableGrid.vue'
 import type { GridEntry, PeriodCell } from '@/components/timetable/types'
 import {
@@ -185,7 +185,7 @@ watch([sid, view, targetId, weekTs], loadWeek)
 
 const weekLabels = computed(() => (weekMode.value && weekData.value ? dayLabels(weekData.value) : null))
 const weekChanges = computed(() =>
-  (weekData.value?.cells ?? []).filter((c) => c.kind !== 'normal').length)
+  weekData.value ? weekChangeText(weekData.value) : { text: '', changed: false })
 
 const fixedEntries = computed<GridEntry[]>(() => {
   // 跑班群組同一節的各組課併成一格(v1.4.13);教師課表本來就只有自己那一組
@@ -263,8 +263,8 @@ const entries = computed<GridEntry[]>(() =>
           回到固定課表
         </n-button>
         <template v-if="weekMode && weekData">
-          <n-tag size="small" :type="weekChanges ? 'warning' : 'default'" data-testid="tq-week-tag">
-            {{ weekChanges ? `這週有 ${weekChanges} 節異動` : '這週沒有異動' }}
+          <n-tag size="small" :type="weekChanges.changed ? 'warning' : 'default'" data-testid="tq-week-tag">
+            {{ weekChanges.text }}
           </n-tag>
           <n-space size="small" style="font-size: 12px">
             <span style="color: #1f4fd8">藍:代課、併班</span>

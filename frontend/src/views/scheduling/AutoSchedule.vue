@@ -17,6 +17,7 @@ import type {
 } from '@/api/solver'
 import { createTimetable, listTimetables, lockEntries } from '@/api/timetables'
 import type { TimetableBrief } from '@/api/timetables'
+import { keepSelection } from './keepSelection'
 
 const message = useMessage()
 const router = useRouter()
@@ -27,6 +28,8 @@ const semesters = ref<SemesterListItem[]>([])
 const sid = ref<number | null>(null)
 const drafts = ref<TimetableBrief[]>([])
 const sourceId = ref<number | null>(null)
+// 這個學期一份課表都沒有(v1.8.4):按「開始排課」時才建「草稿A」,只是打開這頁不建
+const noTimetables = ref(false)
 const minutes = ref(10) // timeout 預設 10 分鐘
 
 const check = ref<PreflightReport | null>(null)
@@ -160,15 +163,13 @@ onUnmounted(stopPolling)
 
 async function reload() {
   if (!sid.value) return
-  let all = await listTimetables(sid.value)
-  // 新學期還沒有任何課表:跟排課工作台一樣自動建「草稿A」。否則組長配完課直接來這頁,
-  // 「來源草稿」是空的、「開始排課」按不下去,畫面上又沒說為什麼。
-  if (all.length === 0) {
-    await createTimetable(sid.value, '草稿A')
-    all = await listTimetables(sid.value)
-  }
+  const all = await listTimetables(sid.value)
+  // 新學期還沒有任何課表:「開始排課」照樣按得下去,按了才建「草稿A」當起點(v1.4.8 起是
+  // 打開這頁就建,v1.8.4 改成按了才建,只是切過來看看不會多一份草稿)
+  noTimetables.value = all.length === 0
   drafts.value = all.filter((t) => t.status === 'draft')
-  sourceId.value = drafts.value[0]?.id ?? null
+  // 排完重新載入時保留剛才選的來源草稿(v1.8.4:以前一律跳回第一份)
+  sourceId.value = keepSelection(drafts.value, sourceId.value)
   check.value = await preflight(sid.value)
 }
 
@@ -203,10 +204,17 @@ async function poll() {
 }
 
 async function onStart() {
-  if (!sourceId.value) return
+  if (!sourceId.value && !noTimetables.value) return
   starting.value = true
   blockingIssues.value = []
   try {
+    if (!sourceId.value && sid.value) {
+      const created = await createTimetable(sid.value, '草稿A')
+      noTimetables.value = false
+      drafts.value = (await listTimetables(sid.value)).filter((t) => t.status === 'draft')
+      sourceId.value = created.id
+    }
+    if (!sourceId.value) return
     const { job_id } = await startAutoSchedule(sourceId.value, minutes.value * 60, {
       allowPartial: allowPartial.value,
       relax: allowPartial.value ? relax.value : [],
@@ -322,7 +330,8 @@ function openResult() {
             <n-text>來源草稿</n-text>
             <n-select
               v-model:value="sourceId" :options="draftOptions" style="width: 260px"
-              placeholder="選擇草稿" data-testid="as-source" :disabled="running"
+              :placeholder="noTimetables ? '草稿A(開始排課時建立)' : '選擇草稿'"
+              data-testid="as-source" :disabled="running"
             />
             <n-text>排課時間上限</n-text>
             <n-input-number
@@ -332,13 +341,16 @@ function openResult() {
               <template #suffix>分鐘</template>
             </n-input-number>
             <n-button
-              type="primary" :loading="starting" :disabled="!sourceId || running"
+              type="primary" :loading="starting" :disabled="(!sourceId && !noTimetables) || running"
               data-testid="as-start" @click="onStart"
             >
               開始排課
             </n-button>
           </n-space>
-          <n-alert v-if="!drafts.length" type="warning" :bordered="false" data-testid="as-no-draft">
+          <n-text v-if="noTimetables" depth="3" data-testid="as-new-draft">
+            這個學期還沒有課表,按「開始排課」會先建立「草稿A」當起點。
+          </n-text>
+          <n-alert v-else-if="!drafts.length" type="warning" :bordered="false" data-testid="as-no-draft">
             目前沒有草稿可以當排課起點(課表都已發布或封存)。請到「版本與發布」把課表「複製」成新草稿。
           </n-alert>
           <n-text depth="3">
