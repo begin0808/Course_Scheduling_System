@@ -113,12 +113,16 @@ test('錄影:請假與代課', async ({ browser }) => {
     await expect(card).toBeVisible({ timeout: 20_000 })
     await d.click(card.getByTestId('sub-handle').first())
     await expect(page.getByTestId('sub-candidate').first()).toBeVisible({ timeout: 20_000 })
-    // v1.7.6 處理方式移到最上面;v1.7.4 可以直接打名字找人
-    await d.point(page.getByTestId('sub-substitute'), 1500)
-    await d.point(page.getByTestId('sub-candidate').first(), 1500)
-    await d.point(page.getByTestId('sub-find-teacher'), 1500)
-    await d.point(page.getByTestId('sub-pick').first(), 1000)
-    await d.point(page.getByTestId('sub-funding'), 1000)
+    // v1.7.6 處理方式移到最上面;v1.7.4 可以直接打名字找人。
+    // 游標跟著旁白的句子走(秒數是各句開始的時間,見 recommend.boundaries.json)
+    await d.point(page.getByTestId('sub-substitute'), 600)
+    await d.at(5.8)   // 系統會推薦代課老師……
+    await d.point(page.getByTestId('sub-candidate').first(), 3000)
+    await d.point(page.getByTestId('sub-candidate').nth(1), 600)
+    await d.at(14.3)  // 名單先列八位,也可以直接打老師的名字找人
+    await d.point(page.getByTestId('sub-find-teacher'), 600)
+    await d.at(19.1)  // 上方可以選擇計費方式
+    await d.point(page.getByTestId('sub-funding'), 600)
   })
   await d.seg('assign', async () => {
     await d.click(page.getByTestId('sub-pick').first())

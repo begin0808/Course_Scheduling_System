@@ -92,10 +92,22 @@ export class Director {
     const dur = this.durations[id]
     if (dur === undefined) throw new Error(`durations.json 沒有段落 ${id}`)
     const start = Date.now() - this.t0
+    this.segStart = start
     await actions()
     const left = start + dur * 1000 + GAP_MS - (Date.now() - this.t0)
     if (left > 0) await this.page.waitForTimeout(left)
     this.timeline.push({ id, start, end: Date.now() - this.t0 })
+  }
+
+  private segStart = 0
+
+  /**
+   * 等到這一段旁白念到第幾秒再做下一個動作(讓游標跟著句子走)。
+   * 秒數看 video-out/<name>/<段落>.boundaries.json 每一句的 offset;已經超過就不等。
+   */
+  async at(seconds: number) {
+    const left = this.segStart + seconds * 1000 - (Date.now() - this.t0)
+    if (left > 0) await this.page.waitForTimeout(left)
   }
 
   /** 游標平滑移到元素中央(看得出點哪裡),停一下再點。 */
