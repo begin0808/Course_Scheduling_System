@@ -60,7 +60,7 @@ def test_class_excel_matches_grid(w):
     assert "國文" in joined
     assert "王師" in joined
     assert "週三" in cells  # 表頭星期
-    assert "第一節" in cells  # 節次名
+    assert any(c.startswith("第一節\n") for c in cells)  # 節次名,下一行是時間(v1.9.1)
 
 
 def test_teacher_excel_shows_class_not_teacher(w):
@@ -88,6 +88,66 @@ def test_grid_html_has_chinese_and_layout(w):
     assert "週三" in html and "第一節" in html
     assert "A4 portrait" in html
     assert meta.school_name in html
+
+
+# ── v1.9.1 列印:連堂一節一格、節次下面寫時間、每張一樣長 ─────────
+@pytest.fixture
+def blocks(env):
+    """701 週一第二、三節數學連堂;702 只有一節國文(格子行數不同,列高仍要一致)。"""
+    client, db = env
+    make_user(db, "s", PW, roles=[Role.scheduler])
+    client.post("/api/auth/login", json={"username": "s", "password": PW})
+    sid = client.post("/api/semesters", json={
+        "academic_year": 115, "term": 1, "template_key": "junior_high",
+        "start_date": SEM_START.isoformat(), "end_date": SEM_END.isoformat(),
+    }).json()["id"]
+    world = _World(client, db, sid)
+    world.teacher("王師", ["國文"])
+    world.teacher("李師", ["數學"])
+    world.place("王師", "國文", "702", 0)
+    slots = [p for p in client.get(
+        f"/api/class-units/{world.klass('701')}/period-table").json()["periods"]
+        if p["weekday"] == 1 and p["type"] == "regular"]
+    a = client.post(f"/api/assignments{world.q}", json={
+        "class_id": world.klass("701"), "subject_id": world.subject("數學"),
+        "periods_per_week": 2, "teachers": [{"teacher_id": world.teachers["李師"]}],
+        "block_rules": [{"block_size": 2, "count_per_week": 1}],
+    }).json()
+    r = client.post(f"/api/timetables/{world.tt}/entries", json={
+        "course_assignment_id": a["id"], "weekday": 1,
+        "period_no": slots[1]["period_no"], "span": 2})
+    assert r.status_code == 201, r.json()
+    world.publish()
+    return world
+
+
+def test_block_printed_one_cell_per_period_with_times(blocks):
+    w = blocks
+    r = w.client.get(f"/api/export/timetable{w.q}&view=class&target_id={w.classes['701']}&fmt=xlsx")
+    ws = _xlsx(r).active
+    assert not ws.merged_cells.ranges  # 連堂不合併
+    rows = {row[0]: row[1] for row in ws.iter_rows(values_only=True) if row[0]}
+    second = next(v for k, v in rows.items() if str(k).startswith("第二節"))
+    third = next(v for k, v in rows.items() if str(k).startswith("第三節"))
+    assert second == third and "數學" in second and "李師" in second
+    # 節次下面一行是時間(範本的國中第一節 08:20–09:05)
+    assert "第一節\n08:20–09:05" in rows
+
+    grid, meta = tex.build_grid(w.db, w.sid, "class", w.classes["701"])
+    html = tex.grid_to_html(grid, meta)
+    assert "rowspan" not in html
+    assert html.count("數學") == 2
+    assert '<div class="time">08:20–09:05</div>' in html
+
+
+def test_every_sheet_prints_the_same_length(blocks):
+    """每班的格子行數不同(有沒有教室),列高照整本最多的算,每張印出來一樣長。"""
+    wb = _xlsx(blocks.client.get(f"/api/export/school.xlsx{blocks.q}"))
+    heights = {
+        tuple(ws.row_dimensions[r].height for r in range(4, ws.max_row + 1))
+        for ws in wb.worksheets}
+    assert len(heights) == 1 and None not in next(iter(heights))
+    assert all(ws.page_setup.fitToHeight == 1 for ws in wb.worksheets)
 
 
 # ── 全校總表 / 批次 ─────────────────────────────────────────

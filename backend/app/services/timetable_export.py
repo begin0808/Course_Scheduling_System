@@ -36,9 +36,12 @@ class ExportError(Exception):
 # ── 格線模型 ────────────────────────────────────────────────
 @dataclass(frozen=True, slots=True)
 class Cell:
+    """一節一格。連堂的每一節各自一格、內容相同(v1.9.1):
+
+    先前連堂合併成一格,Excel 的合併儲存格不會撐高列高,每張課表印出來長短不一;
+    組長希望一節一節列出來。
+    """
     lines: tuple[str, ...] = ()   # 科目 / 教師或班級 / 教室(逐行)
-    span: int = 1                 # 連堂佔幾列
-    covered: bool = False         # 被上方連堂覆蓋,不繪
 
 
 @dataclass
@@ -46,6 +49,7 @@ class Row:
     period_no: int
     label: str
     is_regular: bool
+    time: str = ""                # 「08:30–09:10」;節次表沒填時間就空白(v1.9.1 印在節次下面)
     cells: list[Cell] = field(default_factory=list)  # 長度 = num_weekdays
 
 
@@ -252,24 +256,21 @@ def _grid_from(
                 by_no[pno] = extra
     order = sorted(by_no)
 
-    # (weekday, period_no) → 這一格的課。單雙週的格子有單週、雙週兩堂(v1.3.0)
+    # (weekday, period_no) → 這一格的課。單雙週的格子有單週、雙週兩堂(v1.3.0)。
+    # 連堂拆成每一節各一筆(v1.9.1),後面的實際上課時間也就照各自那一節算。
     placed: dict[tuple[int, int], list[_EntryView]] = {}
     for e in entries:
-        placed.setdefault((e.weekday, e.period_no), []).append(e)
-    covered: set[tuple[int, int]] = set()
-    for e in entries:
-        for k in range(1, e.span):
-            covered.add((e.weekday, e.period_no + k))
+        for k in range(e.span):
+            placed.setdefault((e.weekday, e.period_no + k), []).append(
+                replace(e, period_no=e.period_no + k, span=1))
 
     grid = Grid(title=title, num_weekdays=num_weekdays)
     for pno in order:
         rep = by_no[pno]
         is_regular = rep.type == PeriodType.regular.value
-        row = Row(period_no=pno, label=rep.name, is_regular=is_regular)
+        row = Row(period_no=pno, label=rep.name, is_regular=is_regular, time=_hhmm(rep))
         for wd in range(1, num_weekdays + 1):
-            if (wd, pno) in covered:
-                row.cells.append(Cell(covered=True))
-            elif (wd, pno) in placed:
+            if (wd, pno) in placed:
                 here = placed[(wd, pno)]
                 alternating = sorted(
                     (x for x in here if x.week_parity), key=lambda x: x.week_parity != "odd")
@@ -286,7 +287,7 @@ def _grid_from(
                 note = _time_note(e, table, tables) if tables else ""
                 if note:
                     lines.append(note)
-                row.cells.append(Cell(lines=tuple(lines), span=e.span))
+                row.cells.append(Cell(lines=tuple(lines)))
             else:
                 row.cells.append(Cell())
         grid.rows.append(row)
@@ -428,8 +429,22 @@ def _safe_sheet_title(title: str, used: set[str]) -> str:
     return name
 
 
+def _label(row: Row, sep: str) -> str:
+    """節次欄:「第一節」下一行寫時間(v1.9.1;組長:印出來看不到時間)。"""
+    return f"{row.label}{sep}{row.time}" if row.time else row.label
+
+
+# 列高(點):上課節次照最多幾行算、整本活頁簿一致,每張印出來一樣長(v1.9.1)
+_LINE_PT = 15
+_REST_PT = 32
+
+
 def grids_to_xlsx(grids: list[Grid], meta: Meta) -> bytes:
-    """每張 Grid 一個分頁。"""
+    """每張 Grid 一個分頁。
+
+    連堂一節一格、不合併;上課節次的列高固定(格子最多幾行就留幾行,至少三行:
+    科目、老師、教室),A4 直式縮成一頁,每張印出來一樣長(v1.9.1)。
+    """
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
@@ -441,6 +456,8 @@ def grids_to_xlsx(grids: list[Grid], meta: Meta) -> bytes:
     head_fill = PatternFill("solid", fgColor="E8E8E8")
     shade = PatternFill("solid", fgColor="F5F5F5")
     used: set[str] = set()
+    most = max([3, *(len(c.lines) for g in grids for r in g.rows if r.is_regular for c in r.cells)])
+    regular_pt = most * _LINE_PT + 6
 
     for grid in grids:
         ws = wb.create_sheet(_safe_sheet_title(grid.title, used))
@@ -457,27 +474,29 @@ def grids_to_xlsx(grids: list[Grid], meta: Meta) -> bytes:
             c.border = border
 
         for row in grid.rows:
-            values = [row.label]
+            values = [_label(row, "\n")]
             for cell in row.cells:
                 values.append("\n".join(cell.lines) if cell.lines else "")
             ws.append(values)
             r = ws.max_row
+            ws.row_dimensions[r].height = regular_pt if row.is_regular else _REST_PT
             for ci, c in enumerate(ws[r]):
                 c.alignment = center
                 c.border = border
                 if ci == 0 or not row.is_regular:
                     c.fill = shade
-            # 連堂:垂直合併
-            for ci, cell in enumerate(row.cells):
-                if cell.span > 1:
-                    col = ci + 2
-                    ws.merge_cells(start_row=r, start_column=col,
-                                   end_row=r + cell.span - 1, end_column=col)
 
-        ws.column_dimensions["A"].width = 10
+        ws.column_dimensions["A"].width = 12
         for col in range(2, 2 + grid.num_weekdays):
             ws.column_dimensions[ws.cell(row=head_row, column=col).column_letter].width = 16
         ws.freeze_panes = ws.cell(row=head_row + 1, column=2)
+        # A4 直式、縮成一頁:每張印出來一樣大
+        ws.page_setup.paperSize = ws.PAPERSIZE_A4
+        ws.page_setup.orientation = "portrait"
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+        ws.page_setup.fitToWidth = 1
+        ws.page_setup.fitToHeight = 1
+        ws.print_options.horizontalCentered = True
 
     if not wb.sheetnames:  # 全空:給一張空白頁避免壞檔
         wb.create_sheet("課表")
@@ -498,14 +517,12 @@ def grid_to_html(grid: Grid, meta: Meta) -> str:
                 f"{_esc(meta.timetable_name)}　列印日:{meta.printed_on}")
     body_rows = []
     for row in grid.rows:
-        tds = [f'<th class="pno">{_esc(row.label)}</th>']
+        time = f'<div class="time">{_esc(row.time)}</div>' if row.time else ""
+        tds = [f'<th class="pno">{_esc(row.label)}{time}</th>']
         for cell in row.cells:
-            if cell.covered:
-                continue
             cls = "cell" if row.is_regular else "cell rest"
-            span = f' rowspan="{cell.span}"' if cell.span > 1 else ""
             inner = "<br>".join(_esc(x) for x in cell.lines)
-            tds.append(f'<td class="{cls}"{span}>{inner}</td>')
+            tds.append(f'<td class="{cls}">{inner}</td>')
         body_rows.append(f"<tr>{''.join(tds)}</tr>")
     return f"""<!doctype html><html><head><meta charset="utf-8"><style>
 @page {{ size: A4 portrait; margin: 14mm; }}
@@ -516,9 +533,10 @@ table {{ border-collapse: collapse; width: 100%; table-layout: fixed; }}
 th, td {{ border: 1px solid #333; padding: 4px; text-align: center; font-size: 12px;
   vertical-align: middle; word-break: break-all; }}
 thead th {{ background: #e8e8e8; }}
-.pno {{ background: #f2f2f2; width: 60px; font-size: 11px; }}
-td.cell {{ height: 46px; }}
-td.rest {{ background: #f7f7f7; color: #888; }}
+.pno {{ background: #f2f2f2; width: 72px; font-size: 11px; }}
+.pno .time {{ font-weight: normal; font-size: 10px; color: #555; }}
+td.cell {{ height: 54px; }}
+td.rest {{ height: 30px; background: #f7f7f7; color: #888; }}
 </style></head><body>
 <h1>{_esc(grid.title)}</h1>
 <div class="meta">{subtitle}</div>
