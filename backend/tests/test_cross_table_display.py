@@ -17,6 +17,11 @@ from tests.dates import SEM_END, SEM_START, WED
 from tests.test_substitutions import _World
 
 
+def _labels(cells: list[str]) -> list[str]:
+    """每格的第一行。節次欄下面一行是上課時間(v1.9.1),比對節次名稱只看第一行。"""
+    return [c.split("\n")[0] for c in cells]
+
+
 @pytest.fixture
 def k9(env):
     """國中小:預設國中節次表 + 國小節次表;林師在 701(國中)與 601(國小)都有英語。"""
@@ -136,7 +141,7 @@ def test_teacher_timetable_adds_the_row_the_default_table_lacks(k12):
     assert r.status_code == 200, r.text
     cells = [str(v) for row in load_workbook(io.BytesIO(r.content)).active.iter_rows(
         values_only=True) for v in row if v]
-    assert "第八節" in cells
+    assert "第八節" in _labels(cells)
     eighth = next(c for c in cells if "高一甲" in c)
     assert "16:20–17:10" in eighth
 
@@ -148,7 +153,7 @@ def test_teacher_without_cross_table_lessons_gets_no_extra_row(k12):
     r = w.client.get(f"/api/export/timetable{w.q}&view=teacher&target_id={w2_teacher}&fmt=xlsx")
     cells = [str(v) for row in load_workbook(io.BytesIO(r.content)).active.iter_rows(
         values_only=True) for v in row if v]
-    assert "第七節" in cells and "第八節" not in cells
+    assert "第七節" in _labels(cells) and "第八節" not in _labels(cells)
 
 
 def test_substitute_slip_uses_the_table_with_more_rows(k12):
@@ -226,7 +231,7 @@ def test_both_divisions_have_an_eighth_period(env):
         f"/api/export/timetable{w.q}&view=teacher&target_id={w.teachers['林師']}&fmt=xlsx")
     cells = [str(v) for row in load_workbook(io.BytesIO(r.content)).active.iter_rows(
         values_only=True) for v in row if v]
-    assert cells.count("第八節") == 1
+    assert _labels(cells).count("第八節") == 1
     assert "16:20–17:10" in next(c for c in cells if "高一甲" in c)
     assert "–" not in next(c for c in cells if "901" in c)
 
