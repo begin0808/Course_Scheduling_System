@@ -13,10 +13,14 @@ function join(values: (string | null | undefined)[]): string {
   return [...new Set(values.filter((v): v is string => !!v))].join('／')
 }
 
-/** 班級、場地課表用:回傳的每一筆都是一格;subject / teachers / room 已是要顯示的文字 */
-export function mergeGroups(entries: ScheduleEntry[]): ScheduleEntry[] {
-  const out: ScheduleEntry[] = []
-  const groups = new Map<string, ScheduleEntry[]>()
+/**
+ * 班級、場地課表用:回傳的每一筆都是一格;subject / teachers / room 已是要顯示的文字。
+ * 併成的那格沿用第一組的格位 id:拖曳、鎖定、移除在後端本來就整組一起動。
+ * v1.9.2 排課工作台、導師調整課表也照這樣併(組長回報:分組課只看得到一個科目)。
+ */
+export function mergeGroups<T extends ScheduleEntry>(entries: T[]): T[] {
+  const out: T[] = []
+  const groups = new Map<string, T[]>()
   for (const e of entries) {
     if (e.unit_type !== 'group') {
       out.push(e)

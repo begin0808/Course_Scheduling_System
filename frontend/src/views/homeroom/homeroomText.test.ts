@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HomeroomEntry } from '@/api/homeroomSwaps'
-import { defaultWindow, slotName, swapMarks, toLocalInput } from './homeroomText'
+import { defaultWindow, slotName, swapMarks, toGridEntries, toLocalInput } from './homeroomText'
 
 function entry(id: number, blocked: string | null = null): HomeroomEntry {
   return {
@@ -10,6 +10,19 @@ function entry(id: number, blocked: string | null = null): HomeroomEntry {
     movable: blocked === null, blocked_reason: blocked,
   }
 }
+
+describe('toGridEntries', () => {
+  it('分組課同一節併成一格,兩個科目、兩位老師都看得到', () => {
+    const group = (id: number, subject: string, teacher: string): HomeroomEntry => ({
+      ...entry(id, '分組課,不能調整'), period_no: 3, subject, teachers: [teacher],
+      unit_type: 'group', unit_name: '三年級本土語文',
+    })
+    const got = toGridEntries([entry(1), group(5, '閩南語', '甲師'), group(6, '客家語', '乙師')])
+    expect(got).toHaveLength(2)
+    const cell = got.find((g) => g.period_no === 3)!
+    expect(cell).toMatchObject({ id: 5, subject: '閩南語／客家語', teacher: '甲師／乙師' })
+  })
+})
 
 describe('swapMarks', () => {
   const entries = [entry(1), entry(2), entry(3), entry(4, '李科任老師的課,不能調整')]
