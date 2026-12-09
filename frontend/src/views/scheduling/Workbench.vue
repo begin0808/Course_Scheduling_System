@@ -5,6 +5,7 @@ import {
 } from 'naive-ui'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { crossTableNote, extraRows } from '@/components/timetable/crossTable'
+import { mergeGroups } from '@/components/timetable/groupCells'
 import TimetableGrid from '@/components/timetable/TimetableGrid.vue'
 import type { DragData, DropFeedback, GridEntry, PeriodCell } from '@/components/timetable/types'
 import type { ApiError } from '@/api/client'
@@ -198,7 +199,9 @@ function toGridEntry(e: ScheduleEntry): GridEntry {
     week: weekTag(e.week_parity),
   }
 }
-const visibleEntries = computed<GridEntry[]>(() => shownEntries.value.map(toGridEntry))
+// 班級、場地視角:跑班同一節的各組併成一格「科目A／科目B」(v1.9.2,同課表查詢與列印)
+const visibleEntries = computed<GridEntry[]>(() =>
+  (view.value === 'teacher' ? shownEntries.value : mergeGroups(shownEntries.value)).map(toGridEntry))
 
 // ── 年級檢視:同一年級各班的課表並排 ──
 interface Board { c: ClassUnit; periods: PeriodCell[]; numWeekdays: number; entries: GridEntry[] }
@@ -211,7 +214,7 @@ const boards = computed<Board[]>(() => {
       c,
       periods: (table?.periods ?? []) as PeriodCell[],
       numWeekdays: table?.num_weekdays ?? 5,
-      entries: all.filter((e) => e.class_ids.includes(c.id)).map(toGridEntry),
+      entries: mergeGroups(all.filter((e) => e.class_ids.includes(c.id))).map(toGridEntry),
     }
   })
 })

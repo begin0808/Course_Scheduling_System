@@ -1,10 +1,12 @@
 // 國小導師調整課表(v1.9.0)的畫面邏輯:卡片標記、時間格式。
 
+import { mergeGroups } from '@/components/timetable/groupCells'
 import type { CardMark, GridEntry } from '@/components/timetable/types'
 import type { HomeroomEntry, SwapOption } from '@/api/homeroomSwaps'
 
+/** 跑班同一節的各組併成一格「科目A／科目B」(v1.9.2);卡片 id 用第一組的,標記也照它。 */
 export function toGridEntries(entries: HomeroomEntry[]): GridEntry[] {
-  return entries.map((e) => ({
+  return mergeGroups(entries).map((e) => ({
     id: e.id, weekday: e.weekday, period_no: e.period_no, span: e.span, locked: e.locked,
     subject: e.subject, teacher: e.teachers.join('、'), room: e.room ?? undefined,
   }))
