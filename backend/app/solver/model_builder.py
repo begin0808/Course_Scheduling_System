@@ -252,6 +252,19 @@ def _build_courses(problem: Problem) -> list[_Course]:
         table = problem.table_of(members[0])
         if table is None:
             raise SolverInputError(f"排課單位「{unit.name}」的班級沒有節次表")
+        # 建群組時會擋節次表不一致,但事後改班級的節次表不會(v1.9.3 起「某些年級幾節不排課」
+        # 靠改班級的節次表,更容易遇到)。群組照第一班的節次表排,別班可能被排進自己不排課的節次。
+        classes = [problem.classes[cid] for cid in unit.class_ids]
+        if len({c.period_table_id for c in classes}) > 1:
+            names = "、".join(
+                f"{c.name}({problem.tables[c.period_table_id].name})"
+                if c.period_table_id in problem.tables else c.name
+                for c in classes
+            )
+            raise SolverInputError(
+                f"跑班群組「{unit.name}」的班級用了不同的節次表:{names}。"
+                "請到「班級」把這幾班改成同一套節次表"
+            )
 
         if unit.is_bundle:
             shapes = {(a.periods_per_week, a.blocks) for a in members}

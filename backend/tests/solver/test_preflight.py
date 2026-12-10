@@ -348,3 +348,36 @@ def test_room_type_demand_is_grouped_by_candidate_pool(db):
     # 各池需求 20 節 ≤ 單間供給 35 節;若把兩池相加(40)再比對「2 間 × 35」仍會過,
     # 但把 40 節硬塞進「音樂教室」就會誤報。這裡確認沒有誤報。
     assert not [i for i in report.errors if i.code == "room_type_supply"]
+
+
+def test_group_classes_on_different_period_tables_flagged(db):
+    """v1.9.3:建群組後才把其中一班改成另一套節次表(某些年級幾節不排課),排課前要擋下並寫出班級。
+
+    群組照第一班的節次表排,另一班會被排進自己不排課的節次。
+    """
+    from app.models.period import Period, PeriodTable
+
+    b = Builder(db, 128, 1, "elementary")
+    b.teacher("甲師", base_periods=20)
+    b.teacher("乙師", base_periods=20)
+    b.klass("301", grade=3, track=ClassTrack.elementary.value)
+    b.klass("401", grade=4, track=ClassTrack.elementary.value)
+    b.group("本土語文", ["301", "401"])
+    b.assign(subject="本土語文", teachers=["甲師"], periods=1, group="本土語文")
+    b.assign(subject="英語", teachers=["乙師"], periods=1, group="本土語文")
+
+    default = b.semester.period_tables[0]
+    other = PeriodTable(name="高年級節次表", num_weekdays=default.num_weekdays, periods=[
+        Period(weekday=p.weekday, period_no=p.period_no, name=p.name,
+               start_time=p.start_time, end_time=p.end_time, type=p.type)
+        for p in default.periods
+    ])
+    b.semester.period_tables.append(other)
+    db.flush()
+    b.classes["401"].period_table_id = other.id
+    fx = b.build()
+
+    report = preflight.run(load_problem(db, fx.semester_id))
+    issue = next(i for i in report.errors if i.code == "group_table_mismatch")
+    assert "本土語文" in issue.message and "401(高年級節次表)" in issue.message
+    assert preflight.blocking_errors(report, allow_partial=True)

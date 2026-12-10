@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="排課與調代課系統 v1.9.2 的完整功能清單:基礎資料、配課、手動與自動排課、發布查詢、調代課、匯出、系統管理與部署,以及目前的限制與規劃中的功能。">
+<meta name="description" content="排課與調代課系統 v1.9.3 的完整功能清單:基礎資料、配課、手動與自動排課、發布查詢、調代課、匯出、系統管理與部署,以及目前的限制與規劃中的功能。">
 <title>功能總覽 · 排課與調代課系統</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>📋</text></svg>">
 <style>
@@ -90,7 +90,7 @@
 <header>
   <div class="eyebrow">FEATURE OVERVIEW</div>
   <h1>排課與調代課系統 · 功能總覽</h1>
-  <p class="lead">目前最新版 <b>v1.9.2</b>(2026-12-09)已經具備的全部功能,依「一個學期的工作流程」整理。每項功能的操作步驟請見<a href="index.html">教學組長操作手冊</a>;各版變更細節見 <a href="https://github.com/begin0808/Course_Scheduling_System/blob/main/CHANGELOG.md">CHANGELOG</a>。遇到問題或有建議,歡迎<a href="#feedback">加入 LINE 社群、寫信或到 GitHub Issues 回報</a>。</p>
+  <p class="lead">目前最新版 <b>v1.9.3</b>(2026-12-10)已經具備的全部功能,依「一個學期的工作流程」整理。每項功能的操作步驟請見<a href="index.html">教學組長操作手冊</a>;各版變更細節見 <a href="https://github.com/begin0808/Course_Scheduling_System/blob/main/CHANGELOG.md">CHANGELOG</a>。遇到問題或有建議,歡迎<a href="#feedback">加入 LINE 社群、寫信或到 GitHub Issues 回報</a>。</p>
   <div class="meta">
     <span class="chip">單校自架 · 資料不出校</span>
     <span class="chip">開源免費(AGPL-3.0)</span>
@@ -143,7 +143,7 @@
   <tr><td>學期管理</td><td>學年度、學期別、起訖日期(請假展開節次、看板、調代課都以此為準),可在「學期與節次表」編輯。各頁預設選今天所在的學期(v1.4.22)。</td><td class="ver">v1.2.7</td></tr>
   <tr><td>寒暑假輔導</td><td>學期別可選「寒假輔導」「暑期輔導」,另外排一份輔導課表:年級、週數、每天幾節都由學校自己設定(複製學期後改節次表、刪掉沒有輔導的班;併班就另建班級)。日期不能和其他學期重疊;不比基本鐘點、不算超鐘點,配課只列每週節數。請假、代課、調課、停課日都照常使用。</td><td class="ver">v1.4.22</td></tr>
   <tr><td>節次表編輯器</td><td>每一天每一節的名稱、起訖時間、類型(一般課/早自習/午休/不排課),可新增節次列(例如第八節)。</td><td class="ver">v1.0</td></tr>
-  <tr><td>多套節次表</td><td>同學期多套作息(國中小、完全中學),班級各自指定。跨部老師以「實際時間是否重疊」判斷衝堂;兩部節數不同也正確處理,課表與通知單標出實際上課時間。</td><td class="ver">v1.2.10–11</td></tr>
+  <tr><td>多套節次表</td><td>同學期多套作息(國中小、完全中學),班級各自指定。跨部老師以「實際時間是否重疊」判斷衝堂;兩部節數不同也正確處理,課表與通知單標出實際上課時間。新增節次表可以複製這學期既有的節次表(名稱、時間照抄),某些年級有幾節不排課時,複製一套改那幾格、把班級指過去即可(v1.9.3)。</td><td class="ver">v1.2.10–11 / v1.9.3</td></tr>
   <tr><td>教師</td><td>姓名、任教科目、基本鐘點、行政職與減課、Email/手機/LINE、在職狀態;可同時建立登入帳號。離職建議「設為非在職＋停用帳號」,刪除前會列出會一併消失的紀錄。</td><td class="ver">v1.0 / v1.2.8</td></tr>
   <tr><td>教師時段規則</td><td>每位教師每一節可設「不可排/盡量避開/偏好」。儲存不可排時段時,若那幾節已經有課會當場列出。不可排的節次,代課和調課也不會找這位老師(兼課老師不在學校的時段,v1.7.5)。</td><td class="ver">v1.0 / v1.2.18 / v1.7.5</td></tr>
   <tr><td>班級</td><td>年級、班名(同學期不可重複)、學制、導師、群科、使用的節次表。</td><td class="ver">v1.0</td></tr>
@@ -352,6 +352,7 @@
   <tr><td>v1.4.12</td><td class="ver">2026-11-06</td><td>調課可以從較早的週開始找(提早請假先補課);換不了的節次寫出原因;代導半天改以「次」計</td></tr>
   <tr><td>v1.4.13</td><td class="ver">2026-11-09</td><td>修正:跑班群組在班級課表(與匯出)只顯示其中一位老師</td></tr>
   <tr><td>v1.4.14</td><td class="ver">2026-11-10</td><td>全校教師週總表:老師為欄、日期 × 節次為列,標出這週的調代課(列印與 Excel,可一次 1~4 週)</td></tr>
+  <tr><td>v1.9.3</td><td class="ver">2026-12-10</td><td>新增節次表可以複製既有的節次表:某些年級有幾節不排課時,不必重打每一節的時間</td></tr>
   <tr><td>v1.9.2</td><td class="ver">2026-12-09</td><td>排課工作台、導師調整課表的分組課同一格列出每一組的科目與老師(先前只看得到第一組)</td></tr>
   <tr><td>v1.9.1</td><td class="ver">2026-12-08</td><td>列印課表一節一格(連堂不再合併成一大格,每張印出來一樣長),節次下面寫上課時間</td></tr>
   <tr><td>v1.9.0</td><td class="ver">2026-12-08</td><td>國小導師調整課表:組長開放一份草稿到幾點幾分,國小導師把自己班、自己的兩節課互換,組長確認、退回後發布</td></tr>

@@ -88,6 +88,7 @@ STRUCTURAL_CODES = frozenset({
     "assignment_without_class",
     "no_period_table",
     "group_shape_mismatch",
+    "group_table_mismatch",
     "group_teacher_duplicate",
     "alternate_incomplete",
     "block_infeasible",
@@ -161,6 +162,22 @@ def _check_groups(problem: Problem, issues: list[Issue]) -> None:
                 f"無法同時段開課",
                 "semester", problem.semester_id,
                 {"unit_id": unit.id, "periods": periods},
+            ))
+        # 建群組時會擋節次表不一致,事後改班級的節次表不會(v1.9.3:「某些年級幾節不排課」
+        # 靠改班級的節次表,更容易遇到)。群組照第一班的節次表排,別班會被排進不排課的節次。
+        classes = [problem.classes[cid] for cid in unit.class_ids if cid in problem.classes]
+        if len({c.period_table_id for c in classes}) > 1:
+            names = "、".join(
+                f"{c.name}({problem.tables[c.period_table_id].name})"
+                if c.period_table_id in problem.tables else c.name
+                for c in classes
+            )
+            issues.append(Issue(
+                "error", "group_table_mismatch",
+                f"跑班群組「{unit.name}」的班級用了不同的節次表:{names}。"
+                "請到「班級」把這幾班改成同一套節次表",
+                "semester", problem.semester_id,
+                {"unit_id": unit.id},
             ))
         for teacher_id, count in duplicate_group_teachers(members).items():
             teacher = problem.teachers.get(teacher_id)

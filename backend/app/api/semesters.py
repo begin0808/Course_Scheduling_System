@@ -253,7 +253,23 @@ def create_period_table(
 ) -> PeriodTable:
     _get_semester(db, semester_id)
 
-    if body.template_key:
+    if body.copy_from_id is not None:
+        # 複製學校改好的那一套(v1.9.3,組長回報:某些年級某幾節不排課要另一套節次表,
+        # 從範本建的話,每一節的名稱、時間都得重打一次)
+        source = db.get(PeriodTable, body.copy_from_id)
+        if source is None or source.semester_id != semester_id:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "找不到要複製的節次表")
+        table = PeriodTable(
+            name=body.name, num_weekdays=source.num_weekdays, is_default=body.is_default,
+            periods=[
+                Period(
+                    weekday=p.weekday, period_no=p.period_no, name=p.name,
+                    start_time=p.start_time, end_time=p.end_time, type=p.type,
+                )
+                for p in source.periods
+            ],
+        )
+    elif body.template_key:
         template = tpl.get_template(body.template_key)
         if template is None:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "未知的學制範本")

@@ -109,11 +109,27 @@ async function onDeleteSemester(id: number) {
 // 新增節次表 modal
 const showAddTable = ref(false)
 const addTableTarget = ref<number | null>(null)
-const addTableForm = ref({ name: '', template_key: null as string | null, is_default: false })
+// 內容從哪來:`copy:<id>` 複製這學期的某套節次表(v1.9.3)、`tpl:<key>` 學制範本、'' 空白
+const addTableForm = ref({ name: '', source: '', is_default: false })
+const addTableSourceOptions = computed(() => {
+  const sem = semesters.value.find((s) => s.id === addTableTarget.value)
+  return [
+    ...(sem?.period_tables ?? []).map((t) => ({
+      label: `複製「${t.name}」(名稱、時間照抄,再改要不同的格子)`, value: `copy:${t.id}`,
+    })),
+    ...templates.value.map((t) => ({
+      label: `學制範本:${t.name}(${t.minutes_per_period} 分/節)`, value: `tpl:${t.key}`,
+    })),
+    { label: '空白', value: '' },
+  ]
+})
 
 function openAddTable(semesterId: number) {
   addTableTarget.value = semesterId
-  addTableForm.value = { name: '', template_key: null, is_default: false }
+  // 預設複製學期預設那一套:另開一套多半只是某幾個年級有幾節不排課,其餘作息相同
+  const sem = semesters.value.find((s) => s.id === semesterId)
+  const base = sem?.period_tables.find((t) => t.is_default) ?? sem?.period_tables[0]
+  addTableForm.value = { name: '', source: base ? `copy:${base.id}` : '', is_default: false }
   showAddTable.value = true
 }
 
@@ -123,9 +139,11 @@ async function onAddTable() {
     return
   }
   try {
+    const [kind, ref_] = addTableForm.value.source.split(':')
     await createPeriodTable(addTableTarget.value!, {
       name: addTableForm.value.name,
-      template_key: addTableForm.value.template_key || null,
+      template_key: kind === 'tpl' ? ref_ : null,
+      copy_from_id: kind === 'copy' ? Number(ref_) : null,
       is_default: addTableForm.value.is_default,
     })
     showAddTable.value = false
@@ -347,18 +365,25 @@ const statusType: Record<string, 'default' | 'success' | 'warning'> = {
           filterable
           tag
           :options="[
+            { label: '低年級節次表', value: '低年級節次表' },
+            { label: '高年級節次表', value: '高年級節次表' },
             { label: '高中部節次表', value: '高中部節次表' },
             { label: '國中部節次表', value: '國中部節次表' },
           ]"
           placeholder="輸入或選擇名稱"
+          data-testid="pt-add-name"
         />
-        <n-text>帶入學制範本(選填)</n-text>
+        <n-text>內容</n-text>
         <n-select
-          v-model:value="addTableForm.template_key"
-          :options="templateOptions"
-          placeholder="不帶入則建立空表"
+          v-model:value="addTableForm.source"
+          :options="addTableSourceOptions"
+          data-testid="pt-add-source"
         />
-        <n-button type="primary" @click="onAddTable">建立</n-button>
+        <n-text depth="3" style="font-size: 12px">
+          某些年級有幾節不排課:複製目前的節次表,把那幾格改成「固定用途」,
+          再到「班級」把這些班的節次表指過來。
+        </n-text>
+        <n-button type="primary" data-testid="pt-add-create" @click="onAddTable">建立</n-button>
       </n-space>
     </n-modal>
 
