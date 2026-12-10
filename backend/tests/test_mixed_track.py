@@ -101,3 +101,55 @@ def test_import_class_with_period_table_name(env2):
     body = upload(client, "classes", sid, bad_rows, ncols=7).json()
     assert body["imported"] == 0
     assert any("節次表" in e and "第 4 列" in e for e in body["errors"])
+
+
+def test_copy_period_table_keeps_school_edits(env2):
+    """v1.9.3 複製既有節次表:學校改過的名稱、時間、類型照抄,改新的那套不影響原本那套。
+
+    組長回報:低年級週三某幾節不排課,要另一套節次表;從範本建的話每一節都要重打。
+    """
+    client, sem = env2
+    sid = sem["id"]
+    src = sem["period_tables"][0]
+    periods = [
+        {k: p[k] for k in ("weekday", "period_no", "name", "start_time", "end_time", "type")}
+        for p in src["periods"]
+    ]
+    first = min(periods, key=lambda p: (p["weekday"], p["period_no"]))
+    for p in periods:
+        if p["period_no"] == first["period_no"]:
+            p.update(name="晨間時光", start_time="08:00:00", end_time="08:20:00")
+    assert client.put(f"/api/period-tables/{src['id']}/periods", json=periods).status_code == 200
+
+    r = client.post(f"/api/semesters/{sid}/period-tables",
+                    json={"name": "低年級節次表", "copy_from_id": src["id"]})
+    assert r.status_code == 201
+    new = r.json()
+    assert new["is_default"] is False
+    assert new["num_weekdays"] == src["num_weekdays"]
+
+    def cells(t):
+        return sorted((p["weekday"], p["period_no"], p["name"], p["start_time"], p["end_time"],
+                       p["type"]) for p in t["periods"])
+    src_now = client.get(f"/api/period-tables/{src['id']}").json()
+    assert cells(new) == cells(src_now)
+    assert any(c[2] == "晨間時光" and c[3].startswith("08:00") for c in cells(new))
+
+    # 新的那套把週三某一節改成不排課,原本那套不受影響
+    wed = next(p for p in periods if p["weekday"] == 3 and p["type"] == "regular")
+    changed = [dict(p, type="reserved") if p is wed else p for p in periods]
+    client.put(f"/api/period-tables/{new['id']}/periods", json=changed)
+    cc = _make_class(client, sid, "101", new["id"])
+    slots_new = client.get(f"/api/class-units/{cc['id']}/available-slots").json()
+    plain = _make_class(client, sid, "102")
+    slots_src = client.get(f"/api/class-units/{plain['id']}/available-slots").json()
+    assert len(slots_new) == len(slots_src) - 1
+
+
+def test_copy_period_table_from_other_semester_rejected(env2):
+    client, sem = env2
+    other = client.post("/api/semesters", json={"academic_year": 115, "term": 2,
+                                                "template_key": "elementary"}).json()
+    r = client.post(f"/api/semesters/{sem['id']}/period-tables",
+                    json={"name": "x", "copy_from_id": other["period_tables"][0]["id"]})
+    assert r.status_code == 400

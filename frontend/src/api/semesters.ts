@@ -128,7 +128,10 @@ export const copySemester = (id: number, body: CopyOptions) =>
 
 export const createPeriodTable = (
   semesterId: number,
-  body: { name: string; num_weekdays?: number; is_default?: boolean; template_key?: string | null },
+  body: {
+    name: string; num_weekdays?: number; is_default?: boolean; template_key?: string | null
+    copy_from_id?: number | null // 複製同學期的某套節次表(v1.9.3)
+  },
 ) => apiPost<PeriodTable>(`/semesters/${semesterId}/period-tables`, body)
 export const getPeriodTable = (id: number) => apiGet<PeriodTable>(`/period-tables/${id}`)
 

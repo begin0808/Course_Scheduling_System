@@ -56,6 +56,8 @@ class PeriodTableCreate(BaseModel):
     is_default: bool = False
     # 若指定,依此學制範本帶入節次;否則建立空表
     template_key: str | None = None
+    # 若指定,複製同學期這套節次表的每一格(名稱、時間、類型),優先於 template_key(v1.9.3)
+    copy_from_id: int | None = None
 
 
 class PeriodTableUpdate(BaseModel):
