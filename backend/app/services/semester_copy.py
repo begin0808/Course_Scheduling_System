@@ -2,6 +2,8 @@
 
 依 FK 依賴逐層複製並建立 舊id→新id 對照,確保新學期資料完全獨立(見 D3 學期快照)。
 可勾選複製項目;班級可選年級進位(超過該學制最高年級者視為畢業,不複製)。
+同學年第 1 學期 → 第 2 學期(年級不進位)可以連配課與課表一起帶過去(v1.9.4):
+上下學期的課表大多相同,組長只要改有變動的配課再微調。
 """
 
 from dataclasses import dataclass
@@ -10,6 +12,13 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.models.assignment import (
+    AssignmentTeacher,
+    BlockRule,
+    CourseAssignment,
+    SchedulingUnit,
+    SchedulingUnitMember,
+)
 from app.models.basedata import (
     ClassTrack,
     ClassUnit,
@@ -21,6 +30,7 @@ from app.models.basedata import (
 from app.models.constraint import ConstraintConfig
 from app.models.period import Period, PeriodTable
 from app.models.semester import Semester
+from app.models.timetable import ScheduleEntry, Timetable, TimetableStatus
 
 # 各學制最高年級(進位後超過即畢業)
 TRACK_MAX_GRADE = {
@@ -43,6 +53,10 @@ class CopyOptions:
     # 軟約束權重(constraint_configs)。不帶的話新學期會悄悄回到預設值,
     # 上學期調好的偏好設定就白調了(M6-4)。
     constraint_config: bool = True
+    # 配課(含跑班群組、單雙週組、連堂)與已發布課表(複製成草稿),v1.9.4。
+    # 只在年級不進位、且班級/科目/教師都有複製時才有意義,由 API 層先檢查。
+    assignments: bool = False
+    timetable: bool = False
 
 
 def copy_semester(
@@ -124,6 +138,7 @@ def copy_semester(
             db.flush()
             teacher_map[t.id] = nt.id
 
+    room_map: dict[int, int] = {}
     if opts.rooms:
         for room in db.scalars(select(Room).where(Room.semester_id == source.id)):
             nr = Room(
@@ -132,7 +147,10 @@ def copy_semester(
             )
             nr.subjects = [subject_map[s.id] for s in room.subjects if s.id in subject_map]
             db.add(nr)
+            db.flush()
+            room_map[room.id] = nr.id
 
+    class_map: dict[int, int] = {}
     if opts.classes:
         for c in db.scalars(select(ClassUnit).where(ClassUnit.semester_id == source.id)):
             grade = c.grade
@@ -140,14 +158,124 @@ def copy_semester(
                 grade += 1
                 if grade > TRACK_MAX_GRADE.get(c.track, 12):
                     continue  # 畢業年級,不複製
-            db.add(
-                ClassUnit(
-                    semester_id=new.id, grade=grade, name=c.name, track=c.track,
-                    department=c.department, student_count=c.student_count,
-                    homeroom_teacher_id=teacher_map.get(c.homeroom_teacher_id or -1),
-                    period_table_id=table_map.get(c.period_table_id or -1),
-                )
+            nc = ClassUnit(
+                semester_id=new.id, grade=grade, name=c.name, track=c.track,
+                department=c.department, student_count=c.student_count,
+                homeroom_teacher_id=teacher_map.get(c.homeroom_teacher_id or -1),
+                period_table_id=table_map.get(c.period_table_id or -1),
             )
+            db.add(nc)
+            db.flush()
+            class_map[c.id] = nc.id
 
     db.flush()
+    if opts.assignments:
+        assignment_map = _copy_assignments(
+            db, source, new, class_map, subject_map, teacher_map, room_map
+        )
+        if opts.timetable:
+            _copy_published_timetable(db, source, new, assignment_map, room_map)
+        db.flush()
     return new
+
+
+def _copy_assignments(
+    db: Session,
+    source: Semester,
+    new: Semester,
+    class_map: dict[int, int],
+    subject_map: dict[int, Subject],
+    teacher_map: dict[int, int],
+    room_map: dict[int, int],
+) -> dict[int, int]:
+    """複製排課單位(單班、跑班群組、單雙週組)與其配課、授課教師、連堂規則。
+
+    回傳 舊配課id → 新配課id,供複製課表格位用。班級或科目對不上的(理論上不會發生,
+    呼叫端已要求年級不進位且班級、科目都複製)整筆略過,不讓半套資料進新學期。
+    """
+    assignment_map: dict[int, int] = {}
+    units = db.scalars(
+        select(SchedulingUnit)
+        .where(SchedulingUnit.semester_id == source.id)
+        .order_by(SchedulingUnit.id)
+    )
+    for unit in units:
+        member_ids = [m.class_unit_id for m in unit.members]
+        if not member_ids or any(cid not in class_map for cid in member_ids):
+            continue
+        nu = SchedulingUnit(semester_id=new.id, unit_type=unit.unit_type, name=unit.name)
+        for cid in member_ids:
+            nu.members.append(SchedulingUnitMember(class_unit_id=class_map[cid]))
+        db.add(nu)
+        db.flush()
+        # 依 id 排序:跑班群組在課表格子裡照配課建立順序列出各組(v1.7.2),要保持一樣
+        for a in sorted(unit.assignments, key=lambda x: x.id):
+            if a.subject_id not in subject_map:
+                continue
+            room_id = room_map.get(a.room_id) if a.room_id is not None else None
+            na = CourseAssignment(
+                semester_id=new.id, scheduling_unit_id=nu.id,
+                subject_id=subject_map[a.subject_id].id,
+                periods_per_week=a.periods_per_week,
+                required_room_type=a.required_room_type,
+                room_id=room_id,
+                lock_room=a.lock_room and room_id is not None,
+                week_parity=a.week_parity,
+            )
+            for t in sorted(a.teachers, key=lambda x: x.id):
+                if t.teacher_id in teacher_map:
+                    na.teachers.append(
+                        AssignmentTeacher(teacher_id=teacher_map[t.teacher_id], is_lead=t.is_lead)
+                    )
+            for b in a.block_rules:
+                na.block_rules.append(
+                    BlockRule(block_size=b.block_size, count_per_week=b.count_per_week)
+                )
+            db.add(na)
+            db.flush()
+            assignment_map[a.id] = na.id
+    return assignment_map
+
+
+def _copy_published_timetable(
+    db: Session,
+    source: Semester,
+    new: Semester,
+    assignment_map: dict[int, int],
+    room_map: dict[int, int],
+) -> None:
+    """把來源學期已發布的課表複製成新學期的一份草稿(沒有已發布的就不複製)。
+
+    複製成草稿而不是直接發布:下學期多少有配課變動,組長改完、檢查過再自己發布。
+    鎖定狀態一起帶過去(組長鎖的多半是固定時段,下學期一樣)。
+    """
+    published = db.scalar(
+        select(Timetable).where(
+            Timetable.semester_id == source.id,
+            Timetable.status == TimetableStatus.published.value,
+        )
+    )
+    if published is None:
+        return
+    tt = Timetable(
+        semester_id=new.id, name=f"第{source.term}學期課表",
+        status=TimetableStatus.draft.value,
+    )
+    db.add(tt)
+    db.flush()
+    entries = db.scalars(
+        select(ScheduleEntry)
+        .where(ScheduleEntry.timetable_id == published.id)
+        .order_by(ScheduleEntry.id)
+    )
+    for e in entries:
+        if e.course_assignment_id not in assignment_map:
+            continue
+        db.add(
+            ScheduleEntry(
+                timetable_id=tt.id,
+                course_assignment_id=assignment_map[e.course_assignment_id],
+                weekday=e.weekday, period_no=e.period_no, span=e.span, locked=e.locked,
+                room_id=room_map.get(e.room_id) if e.room_id is not None else None,
+            )
+        )

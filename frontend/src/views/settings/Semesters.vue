@@ -12,6 +12,7 @@ import {
 } from '@/api/semesters'
 import type { CopyOptions, SemesterListItem, Semester, Template } from '@/api/semesters'
 import { getSemester } from '@/api/semesters'
+import { listTimetables } from '@/api/timetables'
 
 const message = useMessage()
 const router = useRouter()
@@ -182,21 +183,48 @@ const emptyCopyForm = (): CopyOptions => ({
   start_date: null, end_date: null,
   period_tables: true, subjects: true, teachers: true, rooms: true, classes: true,
   grade_promotion: true, constraint_config: true,
+  assignments: false, timetable: false,
 })
 const copyForm = ref<CopyOptions>(emptyCopyForm())
+// 來源學期有沒有已發布的課表(複製課表用的是已發布那份)
+const sourcePublished = ref(false)
 
-function openCopy(sem: Semester) {
+async function openCopy(sem: Semester) {
   copySource.value = sem
+  // 第 1 學期多半是要開同學年的第 2 學期(v1.9.4):同一批班級,年級不進位,連配課與課表一起帶。
+  // 以前一律預設成下一學年、年級進位,組長沒改就會整批班級升一級、畢業班不見
+  const nextTerm = sem.term === 1
   copyForm.value = {
     ...emptyCopyForm(),
-    academic_year: sem.academic_year + 1,
-    term: sem.term,
+    academic_year: nextTerm ? sem.academic_year : sem.academic_year + 1,
+    term: nextTerm ? 2 : sem.term,
+    grade_promotion: !nextTerm,
+    assignments: nextTerm,
+    timetable: nextTerm,
     // 起訖日不可沿用來源(那是上學期的日期);往後推半年帶個起點,讓組長改而不是從零填
     start_date: halfYearLater(sem.start_date),
     end_date: halfYearLater(sem.end_date),
   }
+  sourcePublished.value = false
   showCopy.value = true
+  try {
+    sourcePublished.value = (await listTimetables(sem.id)).some((t) => t.status === 'published')
+  } catch {
+    sourcePublished.value = false
+  }
 }
+
+// 只有同學年第 1 學期 → 第 2 學期、年級不進位,而且班級、科目、教師都有複製時,
+// 才能連配課與課表一起帶(班級換了一批,配課就沒有意義)
+const canCopySchedule = computed(() => {
+  const src = copySource.value
+  const f = copyForm.value
+  return !!src && src.term === 1 && f.term === 2 && f.academic_year === src.academic_year
+    && !f.grade_promotion && f.classes && f.subjects && f.teachers
+})
+const canCopyTimetable = computed(() =>
+  canCopySchedule.value && copyForm.value.assignments && copyForm.value.period_tables
+  && sourcePublished.value)
 
 // 複製成寒暑假輔導(v1.4.22):通常是同一批學生 → 同一學年度、年級不進位(暑輔若是新學年的
 // 班級再自己打開);往後推半年的日期對輔導沒有意義,清空讓組長照校曆填
@@ -211,7 +239,11 @@ watch(() => copyForm.value.term, (term, old) => {
 async function onCopy() {
   if (!copySource.value) return
   try {
-    await copySemester(copySource.value.id, copyForm.value)
+    await copySemester(copySource.value.id, {
+      ...copyForm.value,
+      assignments: canCopySchedule.value && copyForm.value.assignments,
+      timetable: canCopyTimetable.value && copyForm.value.timetable,
+    })
     showCopy.value = false
     message.success('已複製到新學期')
     await reload()
@@ -437,6 +469,31 @@ const statusType: Record<string, 'default' | 'success' | 'warning'> = {
           <n-switch v-model:value="copyForm.grade_promotion" />
           <n-text>班級年級自動進位(畢業年級不複製)</n-text>
         </n-space>
+        <template v-if="canCopySchedule">
+          <n-text strong>配課與課表</n-text>
+          <n-space>
+            <n-checkbox v-model:checked="copyForm.assignments" data-testid="copy-assignments">
+              配課(含跑班群組、單雙週組、連堂)
+            </n-checkbox>
+            <!-- 不能複製時顯示沒打勾,免得看起來像會一起帶過去 -->
+            <n-checkbox
+              :checked="canCopyTimetable && copyForm.timetable" :disabled="!canCopyTimetable"
+              data-testid="copy-timetable" @update:checked="(v: boolean) => (copyForm.timetable = v)"
+            >
+              課表
+            </n-checkbox>
+          </n-space>
+          <n-text depth="3" style="font-size: 12px" data-testid="copy-schedule-hint">
+            <template v-if="!sourcePublished">
+              這個學期還沒有發布課表,只能複製配課。
+            </template>
+            <template v-else>
+              課表會把已發布的課表複製成一份草稿「第{{ copySource?.term }}學期課表」。
+              先到「配課管理」改好下學期有變動的課,再到排課工作台調整,檢查後發布。
+            </template>
+            請假、代課、調課等紀錄不會複製。
+          </n-text>
+        </template>
         <n-button
           type="primary" data-testid="copy-confirm"
           :disabled="!copyForm.start_date || !copyForm.end_date" @click="onCopy"
