@@ -122,6 +122,9 @@ export interface CopyOptions {
   classes: boolean
   grade_promotion: boolean
   constraint_config: boolean  // 軟約束權重(不帶則新學期回到預設值)
+  // v1.9.4:同學年第 1 學期 → 第 2 學期連配課、課表(已發布的複製成草稿)一起帶
+  assignments: boolean
+  timetable: boolean
 }
 export const copySemester = (id: number, body: CopyOptions) =>
   apiPost<Semester>(`/semesters/${id}/copy`, body)

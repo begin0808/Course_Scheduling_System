@@ -169,3 +169,172 @@ def test_copy_can_skip_the_constraint_config(populated):
     cfg = client.get(f"/api/solver/config?semester_id={nid}").json()
     assert cfg["daily_subject_cap"] == 2  # 預設值
     assert cfg["weights"]["S2"] != 40
+
+
+# ── v1.9.4:同學年第 1 學期 → 第 2 學期,配課與課表一起帶 ─────────────────
+
+
+@pytest.fixture
+def scheduled(populated):
+    """來源學期再加上配課(單班、跑班群組、單雙週組)與一份已發布課表。
+
+    回傳 (client, sid, info):info 記下來源的教師/場地 id,供比對新學期已換成新 id。
+    """
+    client, sid = populated
+    subs = client.get(f"/api/subjects?semester_id={sid}").json()
+    teacher = client.get(f"/api/teachers?semester_id={sid}").json()[0]
+    t2 = client.post(
+        f"/api/teachers?semester_id={sid}", json={"name": "李老師", "base_periods": 20}
+    ).json()
+    room = client.get(f"/api/rooms?semester_id={sid}").json()[0]
+    classes = {c["grade"]: c for c in client.get(f"/api/class-units?semester_id={sid}").json()}
+    c1, c2 = classes[1], classes[2]
+    # 單班:2 節連堂,指定場地並綁死
+    single = client.post(f"/api/assignments?semester_id={sid}", json={
+        "class_id": c1["id"], "subject_id": subs[0]["id"], "periods_per_week": 2,
+        "teachers": [{"teacher_id": teacher["id"]}],
+        "block_rules": [{"block_size": 2, "count_per_week": 1}],
+        "room_id": room["id"], "lock_room": True,
+    }).json()
+    # 跑班群組:兩組同一節
+    group = client.post(
+        f"/api/scheduling-units?semester_id={sid}",
+        json={"name": "英語分組", "class_ids": [c1["id"], c2["id"]]},
+    ).json()
+    g1 = client.post(f"/api/assignments?semester_id={sid}", json={
+        "scheduling_unit_id": group["id"], "subject_id": subs[1]["id"], "periods_per_week": 1,
+        "teachers": [{"teacher_id": teacher["id"]}],
+    }).json()
+    g2 = client.post(f"/api/assignments?semester_id={sid}", json={
+        "scheduling_unit_id": group["id"], "subject_id": subs[2]["id"], "periods_per_week": 1,
+        "teachers": [{"teacher_id": t2["id"]}],
+    }).json()
+    # 單雙週組:單週、雙週各一筆
+    alt = client.post(
+        f"/api/alternate-units?semester_id={sid}", json={"class_id": c2["id"]}
+    ).json()
+    for parity, subj, tid in (("odd", subs[3], teacher["id"]), ("even", subs[4], t2["id"])):
+        r = client.post(f"/api/assignments?semester_id={sid}", json={
+            "scheduling_unit_id": alt["id"], "subject_id": subj["id"], "periods_per_week": 1,
+            "teachers": [{"teacher_id": tid}], "week_parity": parity,
+        })
+        assert r.status_code == 201, r.text
+    for a in (single, g1, g2):
+        assert "id" in a, a
+
+    tt = client.post(f"/api/timetables?semester_id={sid}", json={"name": "草稿A"}).json()
+    r = client.post(f"/api/timetables/{tt['id']}/entries", json={
+        "course_assignment_id": single["id"], "weekday": 2, "period_no": 2, "span": 2,
+    })
+    assert r.status_code == 201, r.text
+    entry_id = next(
+        e["id"] for e in r.json()["entries"] if e["course_assignment_id"] == single["id"]
+    )
+    client.post(f"/api/timetables/{tt['id']}/entries/{entry_id}/lock")
+    r = client.post(f"/api/timetables/{tt['id']}/entries", json={
+        "course_assignment_id": g1["id"], "weekday": 3, "period_no": 4,
+    })
+    assert r.status_code == 201, r.text
+    r = client.post(f"/api/timetables/{tt['id']}/publish?force=true")
+    assert r.status_code == 200, r.text
+    # 發布後再改來源草稿不該影響:複製的是「已發布」那份
+    client.post(f"/api/timetables?semester_id={sid}", json={"name": "草稿B"})
+    info = {"teacher_ids": {teacher["id"], t2["id"]}, "room_id": room["id"],
+            "entries": r.json()["entries"]}
+    return client, sid, info
+
+
+def _copy_term2(client, sid, **kwargs):
+    body = {"academic_year": 115, "term": 2, "grade_promotion": False,
+            "assignments": True, "timetable": True, **kwargs}
+    return client.post(f"/api/semesters/{sid}/copy", json=body)
+
+
+def test_term2_copy_brings_assignments(scheduled):
+    client, sid, info = scheduled
+    r = _copy_term2(client, sid)
+    assert r.status_code == 201, r.text
+    nid = r.json()["id"]
+    src = client.get(f"/api/assignments?semester_id={sid}").json()
+    new = client.get(f"/api/assignments?semester_id={nid}").json()
+    assert len(new) == len(src) == 5
+
+    def shape(a):
+        return (a["scheduling_unit"]["unit_type"], a["scheduling_unit"]["name"],
+                tuple(sorted(c["name"] for c in a["scheduling_unit"]["classes"])),
+                a["subject"]["name"], a["periods_per_week"], a["week_parity"],
+                tuple(t["name"] for t in a["teachers"]),
+                tuple((b["block_size"], b["count_per_week"]) for b in a["block_rules"]),
+                a["lock_room"], a["room_id"] is not None)
+    assert sorted(map(shape, new)) == sorted(map(shape, src))
+
+    # 全部指向新學期的班級、教師、場地,不是來源學期的
+    new_class_ids = {c["id"] for c in client.get(f"/api/class-units?semester_id={nid}").json()}
+    new_room_ids = {x["id"] for x in client.get(f"/api/rooms?semester_id={nid}").json()}
+    for a in new:
+        assert a["semester_id"] == nid
+        assert {c["id"] for c in a["scheduling_unit"]["classes"]} <= new_class_ids
+        assert not {t["teacher_id"] for t in a["teachers"]} & info["teacher_ids"]
+        if a["room_id"] is not None:
+            assert a["room_id"] in new_room_ids
+    # 跑班群組、單雙週組各一個
+    assert [u["name"] for u in client.get(f"/api/scheduling-units?semester_id={nid}").json()] \
+        == ["英語分組"]
+    assert len(client.get(f"/api/alternate-units?semester_id={nid}").json()) == 1
+
+
+def test_term2_copy_brings_published_timetable_as_draft(scheduled):
+    client, sid, info = scheduled
+    nid = _copy_term2(client, sid).json()["id"]
+    tts = client.get(f"/api/timetables?semester_id={nid}").json()
+    assert len(tts) == 1
+    assert tts[0]["status"] == "draft"
+    assert tts[0]["name"] == "第1學期課表"
+    tt = client.get(f"/api/timetables/{tts[0]['id']}").json()
+
+    def slot(e):
+        return (e["subject"], e["weekday"], e["period_no"], e["span"], e["locked"],
+                tuple(e["classes"]), tuple(e["teachers"]), e["room"])
+    assert sorted(map(slot, tt["entries"])) == sorted(map(slot, info["entries"]))
+    new_ids = {a["id"] for a in client.get(f"/api/assignments?semester_id={nid}").json()}
+    assert {e["course_assignment_id"] for e in tt["entries"]} <= new_ids
+    assert any(e["locked"] for e in tt["entries"])
+
+
+def test_term2_copy_without_timetable(scheduled):
+    client, sid, _ = scheduled
+    nid = _copy_term2(client, sid, timetable=False).json()["id"]
+    assert len(client.get(f"/api/assignments?semester_id={nid}").json()) == 5
+    assert client.get(f"/api/timetables?semester_id={nid}").json() == []
+
+
+def test_copy_default_leaves_assignments_behind(scheduled):
+    """沒勾的話照舊只複製基礎資料(舊版 API 呼叫不受影響)。"""
+    client, sid, _ = scheduled
+    r = client.post(f"/api/semesters/{sid}/copy",
+                    json={"academic_year": 115, "term": 2, "grade_promotion": False})
+    nid = r.json()["id"]
+    assert client.get(f"/api/assignments?semester_id={nid}").json() == []
+    assert client.get(f"/api/timetables?semester_id={nid}").json() == []
+
+
+def test_term2_copy_with_no_published_timetable(populated):
+    """來源學期還沒發布課表:配課照樣複製,課表就不建。"""
+    client, sid = populated
+    r = _copy_term2(client, sid)
+    assert r.status_code == 201, r.text
+    assert client.get(f"/api/timetables?semester_id={r.json()['id']}").json() == []
+
+
+@pytest.mark.parametrize("extra, msg", [
+    ({"grade_promotion": True}, "年級進位"),
+    ({"classes": False}, "班級、科目、教師"),
+    ({"teachers": False}, "班級、科目、教師"),
+    ({"assignments": False}, "配課也要一起複製"),
+    ({"period_tables": False}, "節次表"),
+])
+def test_term2_copy_rejects_inconsistent_options(scheduled, extra, msg):
+    client, sid, _ = scheduled
+    r = _copy_term2(client, sid, **extra)
+    assert r.status_code == 400
+    assert msg in r.json()["detail"]

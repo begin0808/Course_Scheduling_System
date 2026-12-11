@@ -166,6 +166,20 @@ def copy_to_new_semester(
     if exists:
         raise HTTPException(status.HTTP_409_CONFLICT, "目標學年度學期已存在")
     _check_dates(db, body.term, body.start_date, body.end_date)
+    if body.timetable and not body.assignments:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "要複製課表,配課也要一起複製")
+    if body.assignments:
+        # 配課掛在班級、科目、教師上;年級進位後班級已不是同一批,配課沒有意義
+        if body.grade_promotion:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, "班級年級進位時不能複製配課(換學年要重新配課)"
+            )
+        if not (body.classes and body.subjects and body.teachers):
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, "要複製配課,班級、科目、教師也要一起複製"
+            )
+        if body.timetable and not body.period_tables:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "要複製課表,節次表也要一起複製")
     opts = CopyOptions(
         period_tables=body.period_tables,
         subjects=body.subjects,
@@ -174,6 +188,8 @@ def copy_to_new_semester(
         classes=body.classes,
         grade_promotion=body.grade_promotion,
         constraint_config=body.constraint_config,
+        assignments=body.assignments,
+        timetable=body.timetable,
     )
     new = copy_semester(
         db, source, body.academic_year, body.term, opts,

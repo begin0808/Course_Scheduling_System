@@ -95,6 +95,9 @@ class SemesterCopyRequest(BaseModel):
     classes: bool = True
     grade_promotion: bool = True
     constraint_config: bool = True  # 軟約束權重(不帶則新學期悄悄回到預設值)
+    # v1.9.4:同學年第 1 學期 → 第 2 學期連配課、課表一起帶(年級不進位才能用)
+    assignments: bool = False
+    timetable: bool = False  # 已發布的課表複製成草稿;要同時複製配課
 
     @model_validator(mode="after")
     def _dates_in_order(self) -> "SemesterCopyRequest":
