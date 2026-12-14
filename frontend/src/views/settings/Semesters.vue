@@ -214,6 +214,14 @@ async function openCopy(sem: Semester) {
   }
 }
 
+// 年級進位跟著目標學年度走(v1.9.5,組長回報:舊版預設 116-1,自己改成 115-2 時開關沒跟著關,
+// 整批班級升一級):同一學年度關掉、往後的學年度打開;組長仍可以自己切換。寒暑假輔導另有規則
+watch(() => copyForm.value.academic_year, (year) => {
+  const src = copySource.value
+  if (!src || year == null || isTutoringTerm(copyForm.value.term)) return
+  copyForm.value.grade_promotion = year > src.academic_year
+})
+
 // 只有同學年第 1 學期 → 第 2 學期、年級不進位,而且班級、科目、教師都有複製時,
 // 才能連配課與課表一起帶(班級換了一批,配課就沒有意義)
 const canCopySchedule = computed(() => {
@@ -466,7 +474,7 @@ const statusType: Record<string, 'default' | 'success' | 'warning'> = {
           </n-checkbox>
         </n-space>
         <n-space align="center">
-          <n-switch v-model:value="copyForm.grade_promotion" />
+          <n-switch v-model:value="copyForm.grade_promotion" data-testid="copy-promotion" />
           <n-text>班級年級自動進位(畢業年級不複製)</n-text>
         </n-space>
         <template v-if="canCopySchedule">
