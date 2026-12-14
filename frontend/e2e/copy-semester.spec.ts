@@ -66,6 +66,19 @@ test('開新學期:第 1 學期複製到第 2 學期,帶起訖日、排課偏好
   await expect(page.getByTestId('copy-schedule-hint')).toContainText('還沒有發布課表')
   await page.screenshot({ path: `${SHOTS}/copy-1-dialog.png` })
 
+  // 年級進位跟著學年度走(v1.9.5):改成下一學年度自動打開、配課與課表選項收起來;改回來又關掉
+  const year = page.getByRole('dialog').locator('.n-input-number input')
+  const promotion = page.getByTestId('copy-promotion')
+  await expect(promotion).toHaveAttribute('aria-checked', 'false')
+  await year.fill(String(SRC + 1))
+  await year.blur()
+  await expect(promotion).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByTestId('copy-schedule-hint')).toBeHidden()
+  await year.fill(String(SRC))
+  await year.blur()
+  await expect(promotion).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByTestId('copy-schedule-hint')).toBeVisible()
+
   await page.getByTestId('copy-confirm').click()
 
   // 新學期出現於清單

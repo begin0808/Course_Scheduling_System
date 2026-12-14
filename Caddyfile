@@ -22,6 +22,12 @@
 	# 其餘走前端 SPA,找不到檔案回退 index.html(支援 vue-router history 模式)
 	handle {
 		root * /srv
+		# 主頁(含各頁網址回退的 index.html)每次都向伺服器確認有沒有新版(v1.9.5,組長回報:
+		# 升級後瀏覽器還在用舊畫面,左下角版本號卻已是新版——版本號是從後端讀的)。
+		# 沒設的話瀏覽器會自己推算快取時間,升級後一段時間內都拿舊的 index.html,載入舊版程式。
+		# /assets/ 底下的檔名帶內容雜湊,換版就換檔名,照常快取。
+		@page not path /assets/*
+		header @page Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
 	}
