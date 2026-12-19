@@ -172,7 +172,7 @@
 <a class="doc" href="../roadmap.html">路線圖<span class="dev">開發用</span></a>
 <a class="doc" href="../tasks.html">開發任務卡<span class="dev">開發用</span></a>
 </nav>
-<div class="grp">本頁目錄</div><div class="toc"><a class="lv2" href="#一鍵安裝推薦">一鍵安裝(推薦)</a><a class="lv3" href="#步驟-a先裝好-docker">步驟 A:先裝好 Docker</a><a class="lv3" href="#步驟-b下載腳本看過再執行">步驟 B:下載腳本,看過再執行</a><a class="lv3" href="#腳本會做什麼">腳本會做什麼</a><a class="lv3" href="#常用選項">常用選項</a><a class="lv3" href="#想在同一台主機再裝一套測試環境">想在同一台主機再裝一套(測試環境)</a><a class="lv2" href="#手動安裝">手動安裝</a><a class="lv2" href="#步驟-0先裝好-docker">步驟 0:先裝好 Docker</a><a class="lv3" href="#windows">Windows</a><a class="lv3" href="#linuxubuntu-debian校內伺服器常見">Linux(Ubuntu / Debian,校內伺服器常見)</a><a class="lv3" href="#nassynology-qnap">NAS(Synology / QNAP)</a><a class="lv2" href="#步驟-1取得設定檔">步驟 1:取得設定檔</a><a class="lv3" href="#方式-a拉取官方預建映像推薦">方式 A:拉取官方預建映像(推薦)</a><a class="lv3" href="#方式-b從原始碼建置">方式 B:從原始碼建置</a><a class="lv2" href="#步驟-2修改-env">步驟 2:修改 .env</a><a class="lv2" href="#步驟-3啟動">步驟 3:啟動</a><a class="lv3" href="#方式-a拉取映像">方式 A(拉取映像)</a><a class="lv3" href="#方式-b從原始碼建置_1">方式 B(從原始碼建置)</a><a class="lv2" href="#驗證安裝成功">驗證安裝成功</a><a class="lv3" href="#想先試看看再決定載入示範資料">想先試看看再決定?載入示範資料</a><a class="lv2" href="#硬體最低需求">硬體最低需求</a><a class="lv2" href="#埠號被占用怎麼辦">埠號被占用怎麼辦?</a></div>
+<div class="grp">本頁目錄</div><div class="toc"><a class="lv2" href="#一鍵安裝推薦">一鍵安裝(推薦)</a><a class="lv3" href="#步驟-a先裝好-docker">步驟 A:先裝好 Docker</a><a class="lv3" href="#步驟-b下載並執行安裝程式">步驟 B:下載並執行安裝程式</a><a class="lv3" href="#腳本會做什麼">腳本會做什麼</a><a class="lv3" href="#常用選項">常用選項</a><a class="lv3" href="#想在同一台主機再裝一套測試環境">想在同一台主機再裝一套(測試環境)</a><a class="lv2" href="#手動安裝">手動安裝</a><a class="lv2" href="#步驟-0先裝好-docker">步驟 0:先裝好 Docker</a><a class="lv3" href="#windows">Windows</a><a class="lv3" href="#linuxubuntu-debian校內伺服器常見">Linux(Ubuntu / Debian,校內伺服器常見)</a><a class="lv3" href="#nassynology-qnap">NAS(Synology / QNAP)</a><a class="lv2" href="#步驟-1取得設定檔">步驟 1:取得設定檔</a><a class="lv3" href="#方式-a拉取官方預建映像推薦">方式 A:拉取官方預建映像(推薦)</a><a class="lv3" href="#方式-b從原始碼建置">方式 B:從原始碼建置</a><a class="lv2" href="#步驟-2修改-env">步驟 2:修改 .env</a><a class="lv2" href="#步驟-3啟動">步驟 3:啟動</a><a class="lv3" href="#方式-a拉取映像">方式 A(拉取映像)</a><a class="lv3" href="#方式-b從原始碼建置_1">方式 B(從原始碼建置)</a><a class="lv2" href="#驗證安裝成功">驗證安裝成功</a><a class="lv3" href="#想先試看看再決定載入示範資料">想先試看看再決定?載入示範資料</a><a class="lv2" href="#硬體最低需求">硬體最低需求</a><a class="lv2" href="#埠號被占用怎麼辦">埠號被占用怎麼辦?</a></div>
     <button class="theme-btn" id="themeBtn">◐ 切換深色 / 淺色</button>
   </aside>
   <main>
@@ -213,18 +213,43 @@
       <h2 id="一鍵安裝推薦">一鍵安裝(推薦)</h2>
       <h3 id="步驟-a先裝好-docker">步驟 A:先裝好 Docker</h3>
       <p>同下方<a href="#步驟-0先裝好-docker">步驟 0</a>,裝完請確認 Docker 已啟動。</p>
-      <h3 id="步驟-b下載腳本看過再執行">步驟 B:下載腳本,看過再執行</h3>
-      <p>腳本刻意設計成「先下載、再執行」而不是一行指令直接跑——<strong>這是要進學校主機的東西,你應該能先打開看過內容</strong>。</p>
-      <p><strong>Windows(PowerShell)</strong>:</p>
-      <pre><code class="language-powershell">cd $HOME\Downloads
-      Invoke-WebRequest https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/install.ps1 -OutFile install.ps1
-      notepad install.ps1        # 先看過(可略)
-      .\install.ps1
+      <h3 id="步驟-b下載並執行安裝程式">步驟 B:下載並執行安裝程式</h3>
+      <p><strong>Windows</strong>:從「開始」功能表搜尋「PowerShell」並打開,<strong>一次複製一行</strong>,在視窗裡按滑鼠右鍵貼上,再按 <strong>Enter</strong>。</p>
+      <p>第一行,下載安裝程式(放在「下載」資料夾):</p>
+      <pre><code class="language-powershell">Invoke-WebRequest https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/install.ps1 -OutFile &quot;$HOME\Downloads\install.ps1&quot;
       </code></pre>
+      <p>第二行,執行安裝程式:</p>
+      <pre><code class="language-powershell">powershell -ExecutionPolicy Bypass -File &quot;$HOME\Downloads\install.ps1&quot;
+      </code></pre>
+      <p>接著依畫面回答三個問題:</p>
+      <div class="tw"><table>
+      <thead>
+      <tr>
+      <th>問題</th>
+      <th>怎麼填</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td>學校名稱</td>
+      <td>輸入校名,按 Enter</td>
+      </tr>
+      <tr>
+      <td>管理員密碼</td>
+      <td>自己設一組,至少 8 個字元,要輸入兩次。<strong>打字時畫面不會顯示,是正常的</strong>,打完按 Enter</td>
+      </tr>
+      <tr>
+      <td>對外連接埠</td>
+      <td>直接按 Enter,用預設值</td>
+      </tr>
+      </tbody>
+      </table></div>
+      <p>之後會自動下載並啟動,第一次要幾分鐘,請不要關掉視窗。看到「安裝完成」和連線網址就好了。</p>
       <blockquote>
-      <p>若出現「因為這個系統上停用指令碼執行」的訊息,先執行一次:
-      <code>Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass</code>
-      (只對這個視窗有效,關掉就恢復原設定。)</p>
+      <p><strong>貼上後沒有反應?</strong> 最後一行要自己按 Enter 才會執行。</p>
+      <p><strong>指令要貼在 PowerShell</strong>,不是 Docker Desktop 裡的 AI 聊天室(Gordon)。Docker Desktop 只要開著就好。</p>
+      <p><code>-ExecutionPolicy Bypass</code> 是因為 Windows 預設不准執行指令檔;只對這一次執行有效,不會改動電腦的設定。</p>
+      <p>分成下載、執行兩步,是因為這是要進學校主機的東西,想先看內容可以在第二行之前執行 <code>notepad "$HOME\Downloads\install.ps1"</code>,看完關掉記事本即可。</p>
       </blockquote>
       <p><strong>Linux / macOS / NAS</strong>:</p>
       <pre><code class="language-bash">curl -fLO https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/install.sh
@@ -257,7 +282,7 @@
       bash install.sh --project-name scheduling-test --path ~/scheduling-test --port 8090
       
       # Windows PowerShell
-      .\install.ps1 -ProjectName scheduling-test -InstallPath D:\scheduling-test -Port 8090
+      powershell -ExecutionPolicy Bypass -File &quot;$HOME\Downloads\install.ps1&quot; -ProjectName scheduling-test -InstallPath D:\scheduling-test -Port 8090
       </code></pre>
       <p>這樣兩套會完全獨立:容器、資料庫、備份各走各的,可以同時執行(埠號要不同)。專案名稱會記在該資料夾的 <code>.env</code> 裡,之後在該目錄下 <code>docker compose</code> 各項指令都會自動沿用,不必每次加參數。</p>
       <blockquote>
