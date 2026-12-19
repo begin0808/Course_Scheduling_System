@@ -235,7 +235,8 @@ export class Director {
    * lines:以 "$ " 或 "PS> " 開頭的是指令(逐字打出),"# " 開頭的是說明(綠色),其餘是輸出;
    * 「提示 ⏎ 回答」這種行會先印出提示,再逐字打出回答(互動式問答)。
    */
-  async terminal(title: string, lines: string[], opts: { append?: boolean } = {}) {
+  async terminal(title: string, lines: string[], opts: { append?: boolean; paste?: boolean } = {}) {
+    // paste:指令整行一次出現(示範複製貼上),停一下再換行(按 Enter)
     // append:接在畫面上已有的終端機後面(一段指令的輸出分好幾段旁白講)
     if (!opts.append || !(await this.page.locator('#demo-term').count())) await this.page.evaluate((title) => {
       document.getElementById('demo-sheet')?.remove()
@@ -275,7 +276,13 @@ export class Director {
       const prompt = ['$ ', 'PS> '].find((x) => line.startsWith(x))
       if (prompt) {
         await add('p', prompt)
-        await typeOut(line.slice(prompt.length))
+        if (opts.paste) {
+          await add('o', line.slice(prompt.length))
+          await this.page.waitForTimeout(1800)
+          await add('o', '\n')
+        } else {
+          await typeOut(line.slice(prompt.length))
+        }
       } else if (line.includes(' ⏎ ')) {
         const [ask, answer] = line.split(' ⏎ ')
         await add('o', `${ask} `)
