@@ -32,11 +32,11 @@
 
 下載後執行,回答校名、管理員密碼、埠號三個問題即可。金鑰自動產生、埠號衝突自動閃開,不必手改 `.env`。
 
-**Windows(PowerShell)**:
+**Windows(PowerShell)**,一次貼一行、按 Enter:
 
 ```powershell
-Invoke-WebRequest https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/install.ps1 -OutFile install.ps1
-.\install.ps1
+Invoke-WebRequest https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/install.ps1 -OutFile "$HOME\Downloads\install.ps1"
+powershell -ExecutionPolicy Bypass -File "$HOME\Downloads\install.ps1"
 ```
 
 **Linux / macOS / NAS**:

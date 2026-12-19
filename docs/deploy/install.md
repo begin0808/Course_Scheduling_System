@@ -21,22 +21,39 @@
 
 同下方[步驟 0](#步驟-0先裝好-docker),裝完請確認 Docker 已啟動。
 
-### 步驟 B:下載腳本,看過再執行
+### 步驟 B:下載並執行安裝程式
 
-腳本刻意設計成「先下載、再執行」而不是一行指令直接跑——**這是要進學校主機的東西,你應該能先打開看過內容**。
+**Windows**:從「開始」功能表搜尋「PowerShell」並打開,**一次複製一行**,在視窗裡按滑鼠右鍵貼上,再按 **Enter**。
 
-**Windows(PowerShell)**:
+第一行,下載安裝程式(放在「下載」資料夾):
 
 ```powershell
-cd $HOME\Downloads
-Invoke-WebRequest https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/install.ps1 -OutFile install.ps1
-notepad install.ps1        # 先看過(可略)
-.\install.ps1
+Invoke-WebRequest https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/install.ps1 -OutFile "$HOME\Downloads\install.ps1"
 ```
 
-> 若出現「因為這個系統上停用指令碼執行」的訊息,先執行一次:
-> `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`
-> (只對這個視窗有效,關掉就恢復原設定。)
+第二行,執行安裝程式:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "$HOME\Downloads\install.ps1"
+```
+
+接著依畫面回答三個問題:
+
+| 問題 | 怎麼填 |
+|---|---|
+| 學校名稱 | 輸入校名,按 Enter |
+| 管理員密碼 | 自己設一組,至少 8 個字元,要輸入兩次。**打字時畫面不會顯示,是正常的**,打完按 Enter |
+| 對外連接埠 | 直接按 Enter,用預設值 |
+
+之後會自動下載並啟動,第一次要幾分鐘,請不要關掉視窗。看到「安裝完成」和連線網址就好了。
+
+> **貼上後沒有反應?** 最後一行要自己按 Enter 才會執行。
+>
+> **指令要貼在 PowerShell**,不是 Docker Desktop 裡的 AI 聊天室(Gordon)。Docker Desktop 只要開著就好。
+>
+> `-ExecutionPolicy Bypass` 是因為 Windows 預設不准執行指令檔;只對這一次執行有效,不會改動電腦的設定。
+>
+> 分成下載、執行兩步,是因為這是要進學校主機的東西,想先看內容可以在第二行之前執行 `notepad "$HOME\Downloads\install.ps1"`,看完關掉記事本即可。
 
 **Linux / macOS / NAS**:
 
@@ -81,7 +98,7 @@ bash install.sh --reconfigure             # 已裝過,要重新設定校名/密�
 bash install.sh --project-name scheduling-test --path ~/scheduling-test --port 8090
 
 # Windows PowerShell
-.\install.ps1 -ProjectName scheduling-test -InstallPath D:\scheduling-test -Port 8090
+powershell -ExecutionPolicy Bypass -File "$HOME\Downloads\install.ps1" -ProjectName scheduling-test -InstallPath D:\scheduling-test -Port 8090
 ```
 
 這樣兩套會完全獨立:容器、資料庫、備份各走各的,可以同時執行(埠號要不同)。專案名稱會記在該資料夾的 `.env` 裡,之後在該目錄下 `docker compose` 各項指令都會自動沿用,不必每次加參數。
