@@ -214,8 +214,7 @@ class _Checker:
 
         subj_slots: set[tuple[int, int, int, int, str]] = set()
         for row in rows:
-            _e_id, wd, pno0, span, a_id, subject_id, room_id, unit_id, subj_name, parity = (
-                tuple(row))
+            _e_id, wd, pno0, span, a_id, subject_id, room_id, unit_id, subj_name, parity = row
             classes = classes_by_unit.get(unit_id, [])
             if not classes:
                 continue
