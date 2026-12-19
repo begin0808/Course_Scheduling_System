@@ -13,9 +13,13 @@ const TITLE = 'Windows PowerShell(示意)'
 
 test.use({ baseURL: BASE })
 
+// 指令要和安裝說明的「步驟 B」一模一樣(直接執行 .\install.ps1 會被 Windows 的執行原則擋下)
+const INSTALL_DOC = 'https://begin0808.github.io/Course_Scheduling_System/deploy/install.html'
 const DOWNLOAD = [
-  'PS> Invoke-WebRequest https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/install.ps1 -OutFile install.ps1',
-  'PS> .\\install.ps1',
+  'PS> Invoke-WebRequest https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/install.ps1 -OutFile "$HOME\\Downloads\\install.ps1"',
+]
+const RUN = [
+  'PS> powershell -ExecutionPolicy Bypass -File "$HOME\\Downloads\\install.ps1"',
 ]
 const QUESTIONS = [
   '',
@@ -33,10 +37,17 @@ const QUESTIONS = [
   '  ✓ 已下載升級程式 upgrade.ps1',
   '',
   '  請回答三個問題(直接按 Enter 即採用預設值):',
+]
+// 三個問題分開放,跟著旁白一題一題出現
+const ASK_SCHOOL = [
   '  學校名稱(顯示在介面與課表上) [示範學校]: ⏎ 示範國中',
+]
+const ASK_PASSWORD = [
   '    管理員帳號固定為 admin,首次登入後系統會要求你再改一次密碼。',
   '  管理員密碼(輸入時不會顯示): ⏎ ********',
   '  再輸入一次確認: ⏎ ********',
+]
+const ASK_PORT = [
   '  對外連接埠 [80]: ⏎ ',
   '  ✓ 已寫入 C:\\Users\\組長\\scheduling\\.env(含自動產生的 SECRET_KEY 與資料庫密碼)',
   '    這個檔案含有密碼,請勿上傳到雲端硬碟或 GitHub。',
@@ -85,11 +96,36 @@ test('錄影:安裝', async ({ browser }) => {
   await d.seg('prepare', async () => {
     await d.card('安裝前的準備', '一台主機(2 核、4GB 記憶體以上)+ Docker Desktop')
   })
+  await d.seg('copy', async () => {
+    await page.goto(INSTALL_DOC)
+    await page.waitForLoadState('networkidle')
+    const code = page.locator('pre', { hasText: 'install.ps1' })
+    await expect(code.nth(1)).toContainText('-ExecutionPolicy Bypass')
+    await page.locator('h3', { hasText: '步驟 B' }).evaluate((el) => {
+      window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 90 })
+    })
+    await d.at(6.2)
+    await d.point(code.nth(0), 1200)
+    await d.point(code.nth(1), 1200)
+  })
   await d.seg('download', async () => {
-    await d.terminal(TITLE, DOWNLOAD)
+    await d.card('打開 PowerShell', '「開始」功能表 → 搜尋 PowerShell')
+    await d.at(2.8)
+    await d.terminal(TITLE, [])
+    await d.at(4.9)
+    await d.terminal(TITLE, DOWNLOAD, { append: true, paste: true })
+  })
+  await d.seg('run', async () => {
+    await d.terminal(TITLE, RUN, { append: true, paste: true })
   })
   await d.seg('questions', async () => {
     await d.terminal(TITLE, QUESTIONS, { append: true })
+    await d.at(4.7)
+    await d.terminal(TITLE, ASK_SCHOOL, { append: true })
+    await d.at(7.6)
+    await d.terminal(TITLE, ASK_PASSWORD, { append: true })
+    await d.at(14.9)
+    await d.terminal(TITLE, ASK_PORT, { append: true })
   })
   await d.seg('start', async () => {
     await d.terminal(TITLE, START, { append: true })

@@ -15,13 +15,20 @@
       "say": "先準備一台主機,建議兩核心、四 G B 記憶體以上,並安裝好 Docker。Windows 請安裝 Docker Desktop,並確認它已經在執行。"
     },
     {
+      "id": "copy",
+      "text": "指令不用自己打。打開影片說明欄的安裝說明,找到「步驟 B」。Windows 有兩行指令,等一下一次複製一行。Linux 主機的指令也在這一頁。"
+    },
+    {
       "id": "download",
-      "text": "打開 PowerShell,輸入這兩行指令:第一行下載安裝程式,第二行執行。Linux 主機改用 install.sh,步驟一樣。",
-      "say": "打開 PowerShell,輸入這兩行指令:第一行下載安裝程式,第二行執行。Linux 主機改用 install 點 s h,步驟一樣。"
+      "text": "從「開始」功能表打開 PowerShell。複製第一行,按滑鼠右鍵貼上,再按 Enter,就會下載安裝程式。"
+    },
+    {
+      "id": "run",
+      "text": "接著貼上第二行,一樣要按 Enter,安裝才會開始。指令要貼在 PowerShell,不是貼在 Docker 裡。"
     },
     {
       "id": "questions",
-      "text": "安裝程式會先檢查 Docker,再問三個問題:學校名稱、管理員密碼和連接埠。直接按 Enter,就是用括號裡的預設值。"
+      "text": "安裝程式會先檢查 Docker,再問三個問題。學校名稱,輸入校名。管理員密碼至少八個字,要輸入兩次,打字時只會看到星號,是正常的。連接埠直接按 Enter 就好。"
     },
     {
       "id": "start",
