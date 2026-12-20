@@ -2,7 +2,7 @@
 
 > **首次安裝的人不需要這一頁**,直接看[安裝指南](install.md)。這裡講的是「已經在用,想換到新版」。
 
-> ▶ **示範影片**:[07 備份與升級](https://youtu.be/xhM0w_8Zrrw)(YouTube,不到兩分鐘;[全部影片](https://www.youtube.com/playlist?list=PLMemgzrSRoas))
+> ▶ **示範影片**:[07 備份與升級](https://youtu.be/3NEs2llhyDE)(YouTube,約兩分鐘;[全部影片](https://www.youtube.com/playlist?list=PLMemgzrSRoas))
 
 系統採「向前相容遷移」:升級時**資料保留**,資料表結構的變更由 `api` 容器啟動時自動執行(`alembic upgrade head`),你不需要手動改資料庫。
 
