@@ -15,6 +15,8 @@ import type {
   TeacherOvertime, WeekParity,
 } from '@/api/assignments'
 import { download } from '@/api/exports'
+import { getOvertimeLock } from '@/api/overtimeSlots'
+import { lockText } from '@/components/timetable/overtimeCells'
 import { listClassUnits, listRooms, listSubjects, listTeachers, ROOM_TYPE_LABELS } from '@/api/basedata'
 import type { ClassUnit, Room, Subject, Teacher } from '@/api/basedata'
 import { listSemesters, defaultSemester } from '@/api/semesters'
@@ -124,9 +126,17 @@ async function loadOvertime(graduating?: string[]) {
     otLoading.value = false
   }
 }
+// v1.9.8:課表指定的節次鎖定了沒(讀不到不影響明細)
+const otLockLabel = ref('')
 async function openOvertime() {
   otShow.value = true
   otReport.value = null
+  otLockLabel.value = ''
+  if (sid.value) {
+    getOvertimeLock(sid.value)
+      .then((l) => { otLockLabel.value = l.locked ? lockText(l.locked_at, l.locked_by) : '' })
+      .catch(() => {})
+  }
   await loadOvertime()
 }
 function onGradChange(v: string[]) {
@@ -488,8 +498,12 @@ function blockLabel(a: Assignment): string {
         <n-text depth="3" style="font-size: 13px">
           超鐘點先標在年級高的班(離畢業越近越先),同一班先標滿再換下一班;只依配課算,不算金額。
           選畢業的年級,可以看到畢業後每位老師每週還有幾節超鐘點。
-          學校若要指定課表上哪幾節是超鐘點,到「課表查詢」的教師課表標記(要先發布課表)。
+          學校若要指定課表上哪幾節是超鐘點,到「課表查詢」的教師課表標記(要先發布課表),
+          大家都標好後可以在那裡鎖定。
         </n-text>
+        <n-tag v-if="otLockLabel" size="small" type="info" data-testid="overtime-locked">
+          🔒 課表指定的節次{{ otLockLabel }}
+        </n-tag>
         <n-space align="center">
           <n-text>畢業的年級</n-text>
           <n-select

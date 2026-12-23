@@ -80,7 +80,7 @@ test('超鐘點明細:年級高的班先標、同一班先標滿,選畢業年級
  */
 const YEAR2 = 192
 
-test('課表上指定超鐘點節次:教師課表點格子標「超」、連堂分開標,配課頁看得到標在哪', async ({ page }) => {
+test('課表上指定超鐘點節次:教師課表點格子標「超」、連堂分開標、可以鎖定,配課頁看得到標在哪', async ({ page }) => {
   test.setTimeout(120_000)
   await login(page)
   await page.request.patch('/api/wizard/state', { data: { completed: true } })
@@ -160,6 +160,15 @@ test('課表上指定超鐘點節次:教師課表點格子標「超」、連堂�
     await page.locator('.n-base-select-option', { hasText: '指定王師' }).last().click()
     await expect(card(1, mon1).getByTestId('tg-badge')).toHaveText('超 第二節')
     await expect(card(2, tue1).getByTestId('tg-badge')).toHaveText('超')
+    await expect(page.getByTestId('ot-changed')).toContainText('最後修改:')
+
+    // v1.9.8 鎖定:鎖定後不能標記,要改先解鎖
+    await page.getByTestId('ot-lock').click()
+    await page.locator('.n-popconfirm').getByRole('button', { name: '確定' }).click()
+    await expect(page.getByTestId('ot-locked')).toContainText('鎖定')
+    await expect(page.getByTestId('ot-toggle')).toHaveCount(0)
+    await expect(page.getByTestId('ot-unlock')).toBeVisible()
+    await page.getByTestId('ot-bar').screenshot({ path: 'e2e/screenshots/overtime-slots-locked.png' })
 
     // 配課頁的超鐘點明細寫出課表指定的節次
     await page.goto('/scheduling/assignments')
@@ -168,6 +177,7 @@ test('課表上指定超鐘點節次:教師課表點格子標「超」、連堂�
     await page.getByTestId('overtime-open').click()
     const row = page.getByTestId('overtime-row').filter({ hasText: '指定王師' })
     await expect(row.getByTestId('overtime-slots')).toHaveText('週一第二節、週二第一節')
+    await expect(page.getByTestId('overtime-locked')).toContainText('課表指定的節次已於')
   } finally {
     await deleteSemesterByYearTerm(page, YEAR2, 1)
   }

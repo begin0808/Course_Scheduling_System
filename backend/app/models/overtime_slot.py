@@ -12,7 +12,9 @@
 服務在 `app.services.overtime_slots`。
 """
 
-from sqlalchemy import ForeignKey, Integer, UniqueConstraint
+from datetime import datetime
+
+from sqlalchemy import DateTime, ForeignKey, Integer, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -36,3 +38,23 @@ class OvertimeSlot(Base):
     )
     weekday: Mapped[int] = mapped_column(Integer)
     period_no: Mapped[int] = mapped_column(Integer)
+
+
+class OvertimeSlotLock(Base):
+    """一個學期的超鐘點節次鎖定(v1.9.8)。有這一列 = 已鎖定;解鎖就刪掉。
+
+    組長確認大家都標好後鎖定,之後誰都不能改標記(避免誤點、學期中改來改去);
+    要改先解鎖。鎖定、解鎖都寫操作紀錄。什麼時候鎖由學校決定,系統不寫死期限。
+    """
+
+    __tablename__ = "overtime_slot_locks"
+    __table_args__ = (
+        UniqueConstraint("semester_id", name="uq_overtime_slot_locks_semester_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    semester_id: Mapped[int] = mapped_column(
+        ForeignKey("semesters.id", ondelete="CASCADE")
+    )
+    locked_by: Mapped[str] = mapped_column(String(64), default="")  # 姓名快照
+    locked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

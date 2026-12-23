@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { badgeFor, markStatus, slotKey, splitSpans } from './overtimeCells'
+import {
+  badgeFor, changedText, lockText, markStatus, slotKey, splitSpans,
+} from './overtimeCells'
 import type { GridEntry } from './types'
 
 const e = (over: Partial<GridEntry> = {}): GridEntry => ({
@@ -41,5 +43,17 @@ describe('markStatus', () => {
   })
   it('依配課沒有超鐘點卻有標記', () => {
     expect(markStatus(0, 1).type).toBe('error')
+  })
+})
+
+describe('lockText / changedText (v1.9.8)', () => {
+  // 不帶時區的時間 = 瀏覽器當地時間,測試不受時區影響
+  it('寫出哪天、誰鎖的', () => {
+    expect(lockText('2026-12-24T10:00:00', '王組長')).toBe('已於 12/24 由王組長鎖定')
+    expect(lockText(null, null)).toBe('已鎖定')
+  })
+  it('最後修改', () => {
+    expect(changedText('2026-12-20T08:30:00', '王組長')).toBe('最後修改:12/20 王組長')
+    expect(changedText(null, null)).toBe('')
   })
 })
