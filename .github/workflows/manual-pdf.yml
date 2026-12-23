@@ -4,6 +4,7 @@
 #   - 發布新版(release published):用該版標籤的手冊產生,掛到那一版
 #   - main 上的手冊有更新(docs-only PR 合併):重新產生,覆蓋目前最新版上的 PDF
 #   - 手動執行(workflow_dispatch):同上,用來補掛或重做
+#   - PR 改到手冊:只產生 PDF 存成 artifact 供檢查,不掛到 Release
 # 手冊連結 releases/latest/download/Course_Scheduling_System-manual.pdf 因此永遠是最新的一份。
 name: manual-pdf
 
@@ -18,13 +19,20 @@ on:
       - docs/img/**
       - scripts/build_manual_pdf.mjs
       - .github/workflows/manual-pdf.yml
+  pull_request:
+    paths:
+      - docs/index.html
+      - docs/manual-img/**
+      - docs/img/**
+      - scripts/build_manual_pdf.mjs
+      - .github/workflows/manual-pdf.yml
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: manual-pdf
+  group: manual-pdf-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
   cancel-in-progress: false
 
 jobs:
@@ -50,7 +58,16 @@ jobs:
       - name: 產生 PDF
         run: node scripts/build_manual_pdf.mjs dist-manual/Course_Scheduling_System-manual.pdf
 
+      - name: PR:存成 artifact 供檢查
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: manual-pdf
+          path: dist-manual/Course_Scheduling_System-manual.pdf
+          retention-days: 7
+
       - name: 掛到 GitHub Release
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
