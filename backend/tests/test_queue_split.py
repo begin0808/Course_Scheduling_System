@@ -233,3 +233,54 @@ def test_email_never_raises_when_no_ops_worker(queues, monkeypatch, caplog):
 
     assert ops.calls == ["send_notification_email"]
     assert "worker-ops" in caplog.text
+
+
+# ── v1.9.6:自動排課的 worker 與排隊順序 ─────────────────────────
+def test_solve_worker_availability_reads_the_default_queue(monkeypatch):
+    seen = []
+
+    class _W:
+        @classmethod
+        def count(cls, connection=None, queue=None):
+            seen.append(queue)
+            return 0
+
+    monkeypatch.setattr(q, "Worker", _W)
+    assert q.solve_worker_available() is False
+    assert seen == [q.default_queue], "看的是排課那條佇列,不是 ops"
+
+
+def test_solve_worker_availability_is_permissive_when_it_cannot_tell(monkeypatch):
+    def _boom():
+        raise ConnectionError("redis 掛了")
+
+    monkeypatch.setattr(q, "Worker", _fake_worker(_boom))
+    assert q.solve_worker_available() is True
+
+
+def test_solve_job_ids_lists_running_first_then_queued(monkeypatch):
+    class _Registry:
+        def __init__(self, queue=None):
+            pass
+
+        def get_job_ids(self):
+            return ["running-1"]
+
+    class _Q:
+        job_ids = ["queued-1", "running-1", "queued-2"]
+
+    monkeypatch.setattr("rq.registry.StartedJobRegistry", _Registry)
+    monkeypatch.setattr(q, "default_queue", _Q())
+    assert q.solve_job_ids() == ["running-1", "queued-1", "queued-2"]
+
+
+def test_solve_job_ids_is_empty_when_redis_is_down(monkeypatch):
+    class _Q:
+        @property
+        def job_ids(self):
+            raise ConnectionError("redis 掛了")
+
+    monkeypatch.setattr("rq.registry.StartedJobRegistry",
+                        lambda queue=None: type("R", (), {"get_job_ids": lambda self: []})())
+    monkeypatch.setattr(q, "default_queue", _Q())
+    assert q.solve_job_ids() == []

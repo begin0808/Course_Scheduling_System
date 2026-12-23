@@ -115,6 +115,16 @@ class AutoScheduleAccepted(BaseModel):
     job_id: str
 
 
+class QueuedJobBrief(BaseModel):
+    """排在前面的另一個自動排課(v1.9.6):讓「排隊中」說得出在等誰、大約等多久。"""
+
+    semester_id: int
+    source_name: str
+    status: str
+    elapsed: float
+    max_seconds: float
+
+
 class SolveJobOut(BaseModel):
     job_id: str
     status: str  # queued / running / finished / failed / cancelled
@@ -133,3 +143,6 @@ class SolveJobOut(BaseModel):
     partial: bool = False
     conflict: ConflictReportOut | None = None
     unscheduled: list[UnscheduledCourseOut] | None = None
+    # 只在排隊中時填(v1.9.6):前面還有哪些排課、排課程式(worker)是否在執行
+    queue_ahead: list[QueuedJobBrief] = []
+    worker_online: bool = True

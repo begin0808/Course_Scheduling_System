@@ -282,3 +282,66 @@ test('自動排課:新學期還沒有課表時,按開始排課才建立草稿A,�
 
   await deleteSemesterByYearTerm(page, YEAR, 1)
 })
+
+// ── v1.9.6:重新整理後接回背景的排課;排隊中說得出在等誰,排隊的可以立刻取消 ──
+test('自動排課:重新整理後接回背景排課,排隊時列出前面的排課並可立刻取消', async ({ page }) => {
+  test.setTimeout(240_000)
+  const [YEAR_A, YEAR_B] = [144, 145]
+  await login(page)
+  await page.request.patch('/api/wizard/state', { data: { completed: true } })
+
+  const sems: number[] = []
+  for (const year of [YEAR_A, YEAR_B]) {
+    await deleteSemesterByYearTerm(page, year, 1)
+    const sem = await post(page, '/api/semesters',
+      { academic_year: year, term: 1, template_key: 'junior_high' })
+    await seedSchool(page, sem.id)
+    await post(page, `/api/timetables?semester_id=${sem.id}`, { name: '草稿A' })
+    sems.push(sem.id)
+  }
+
+  // A 學期從畫面開始排課,跑起來後重新整理
+  await page.goto('/scheduling/auto')
+  await selectSemester(page, YEAR_A)
+  await expect(page.getByText('資料檢查通過,可以開始排課')).toBeVisible()
+  await page.getByTestId('as-start').click()
+  await expect(page.getByTestId('as-status')).toHaveText('排課中', { timeout: 60_000 })
+
+  await page.reload()
+  await selectSemester(page, YEAR_A)
+  await expect(page.getByTestId('as-resumed')).toBeVisible()
+  await expect(page.getByTestId('as-status')).toHaveText('排課中')
+  await expect(page.getByTestId('as-start')).toBeDisabled()
+
+  // 同一個學期不能再丟一個進去乾等
+  const tts = await (await page.request.get(`/api/timetables?semester_id=${sems[0]}`)).json()
+  const again = await page.request.post(`/api/timetables/${tts[0].id}/auto-schedule`,
+    { data: { max_seconds: 60 } })
+  expect(again.status()).toBe(409)
+
+  // B 學期開始的排課要排在 A 後面:畫面列出前面是誰、大約等多久
+  const ttsB = await (await page.request.get(`/api/timetables?semester_id=${sems[1]}`)).json()
+  const started = await post(page, `/api/timetables/${ttsB[0].id}/auto-schedule`, { max_seconds: 60 })
+  await page.reload()
+  await selectSemester(page, YEAR_B)
+  await expect(page.getByTestId('as-status')).toHaveText('排隊中')
+  const ahead = page.getByTestId('as-queue-ahead')
+  await expect(ahead).toContainText(`${YEAR_A} 學年度第 1 學期「草稿A」`)
+  await expect(ahead).toContainText('排課中')
+  await page.getByTestId('as-job').screenshot({ path: `${SHOTS}/auto-3-queued.png` })
+
+  // 排隊中的取消立刻生效,不用等前面的跑完
+  await page.getByTestId('as-cancel').click()
+  await page.locator('.n-popconfirm').getByRole('button', { name: '確定' }).click()
+  await expect(page.getByTestId('as-status')).toHaveText('已取消')
+  const b = await (await page.request.get(`/api/solver/jobs/${started.job_id}`)).json()
+  expect(b.status).toBe('cancelled')
+
+  // 收尾:取消 A,等它停下來再刪學期
+  const [jobA] = await (await page.request.get(`/api/solver/jobs?semester_id=${sems[0]}`)).json()
+  await page.request.post(`/api/solver/jobs/${jobA.job_id}/cancel`)
+  await expect.poll(async () =>
+    (await (await page.request.get(`/api/solver/jobs/${jobA.job_id}`)).json()).status,
+  { timeout: 60_000 }).toBe('cancelled')
+  for (const year of [YEAR_A, YEAR_B]) await deleteSemesterByYearTerm(page, year, 1)
+})
