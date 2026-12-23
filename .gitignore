@@ -42,3 +42,4 @@ docs/影片/
 
 # 源碼檢測用壓縮檔(scripts/make_scan_bundle.py 產生)
 dist-scan/
+dist-manual/

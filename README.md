@@ -106,7 +106,7 @@ docker compose up -d      # 首次會建置映像,需數分鐘
 
 | 文件 | 內容 |
 |---|---|
-| [**教學組長操作手冊**](https://begin0808.github.io/Course_Scheduling_System/)（[原始檔](docs/index.html)） | 給使用者:設定精靈、配課、排課、調代課、匯出、備份、FAQ(11 章圖文網頁) |
+| [**教學組長操作手冊**](https://begin0808.github.io/Course_Scheduling_System/)（[原始檔](docs/index.html)、[PDF 版](https://github.com/begin0808/Course_Scheduling_System/releases/latest/download/Course_Scheduling_System-manual.pdf)） | 給使用者:設定精靈、配課、排課、調代課、匯出、備份、FAQ(11 章圖文網頁;PDF 版 A4 可列印) |
 | [**操作示範影片**](https://www.youtube.com/playlist?list=PLMemgzrSRoas) | 14 支、每支約一到三分鐘:安裝、第一次設定、排課、請假調代課、匯出、備份升級等(YouTube) |
 | [**功能總覽**](https://begin0808.github.io/Course_Scheduling_System/features.html)（[原始檔](docs/features.html)） | 目前版本的全部功能、已知限制與規劃中項目(一頁看完) |
 | [部署手冊](docs/deploy/README.md) | 給安裝者:安裝、升級、備份、網域 HTTPS、FAQ |

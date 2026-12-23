@@ -1,0 +1,65 @@
+# 教學組長操作手冊的 PDF 版(手冊開頭「下載 PDF 版」連到的檔案)。
+#
+# PDF 不放進 repo,而是掛在 GitHub Release 上:
+#   - 發布新版(release published):用該版標籤的手冊產生,掛到那一版
+#   - main 上的手冊有更新(docs-only PR 合併):重新產生,覆蓋目前最新版上的 PDF
+#   - 手動執行(workflow_dispatch):同上,用來補掛或重做
+# 手冊連結 releases/latest/download/Course_Scheduling_System-manual.pdf 因此永遠是最新的一份。
+name: manual-pdf
+
+on:
+  release:
+    types: [published]
+  push:
+    branches: [main]
+    paths:
+      - docs/index.html
+      - docs/manual-img/**
+      - docs/img/**
+      - scripts/build_manual_pdf.mjs
+      - .github/workflows/manual-pdf.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: manual-pdf
+  cancel-in-progress: false
+
+jobs:
+  pdf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 安裝 Playwright 與中文字型
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+
+      - name: 產生 PDF
+        run: node scripts/build_manual_pdf.mjs dist-manual/Course_Scheduling_System-manual.pdf
+
+      - name: 掛到 GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [ "$EVENT" = "release" ]; then
+            tag="$RELEASE_TAG"
+          else
+            tag="$(gh release view --json tagName -q .tagName)"
+          fi
+          echo "上傳到 $tag"
+          gh release upload "$tag" dist-manual/Course_Scheduling_System-manual.pdf --clobber
