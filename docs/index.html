@@ -211,6 +211,30 @@
   }
   @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
   html{scroll-behavior:smooth}
+
+  /* PDF 下載連結 */
+  a.chip.pdf-dl{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-2);font-weight:600}
+  a.chip.pdf-dl:hover{border-color:var(--accent);text-decoration:none}
+
+  /* 列印 / 存成 PDF:只留內文;每章換頁;提示框、截圖、表格不切成兩半 */
+  @media print{
+    @page{size:A4;margin:14mm 12mm 16mm}
+    html{scroll-behavior:auto}
+    html,body{background:#fff}
+    .grid-bg,.navtoggle,.scrim,.side,.pdf-dl{display:none!important}
+    .shell{display:block;max-width:none}
+    main{padding:0}
+    .wrap{max-width:none}
+    .hero{padding:0 0 24px}
+    section.ch{padding:0}
+    section.ch + section.ch{break-before:page}
+    h2,h3,h4,.ch-head{break-after:avoid}
+    .cal,figure.shot,.tw,tr,ol.steps > li{break-inside:avoid}
+    figure.shot img{max-height:120mm;width:auto;max-width:100%;margin:0 auto}
+    .tw{overflow:visible}
+    table{min-width:0}
+    .vids{padding-left:2.2em}
+  }
 </style>
 
 <div class="grid-bg" aria-hidden="true"></div>
@@ -266,6 +290,7 @@
           <span class="chip">單校自架 · 資料不出校</span>
           <span class="chip">開源免費(AGPL-3.0)</span>
           <span class="chip">對應系統 v1.9.5 · 更新於 2026-12-20</span>
+          <a class="chip pdf-dl" href="https://github.com/begin0808/Course_Scheduling_System/releases/latest/download/Course_Scheduling_System-manual.pdf">📄 下載 PDF 版(A4,可列印)</a>
         </div>
       </header>
 
@@ -1006,7 +1031,7 @@
         </div>
 
         <div class="foot">
-          <p>排課與調代課系統 · 教學組長操作手冊 · 對應 v1.7.5 · 開源免費(AGPL-3.0)· 單校自架</p>
+          <p>排課與調代課系統 · 教學組長操作手冊 · 對應 v1.9.5 · 開源免費(AGPL-3.0)· 單校自架</p>
           <p>本手冊隨系統版本更新;截圖對應系統 v1.7.3,文字內容已更新至 v1.9.5(最後更新:2026-12-20)。</p>
         </div>
       </section>
@@ -1051,6 +1076,16 @@
       });
     },{rootMargin:'-15% 0px -70% 0px',threshold:0});
     secs.forEach(function(s){obs.observe(s);});
+
+    // 列印 / 存成 PDF:一律用淺色;還沒捲到的截圖先載入,免得印成空白
+    var savedTheme=null;
+    addEventListener('beforeprint',function(){
+      savedTheme=root.getAttribute('data-theme'); root.setAttribute('data-theme','light');
+      document.querySelectorAll('img[loading="lazy"]').forEach(function(i){i.loading='eager';});
+    });
+    addEventListener('afterprint',function(){
+      if(savedTheme)root.setAttribute('data-theme',savedTheme); else root.removeAttribute('data-theme');
+    });
   })();
 </script>
 </body>
