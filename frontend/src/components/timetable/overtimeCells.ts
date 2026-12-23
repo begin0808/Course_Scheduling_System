@@ -45,3 +45,21 @@ export function markStatus(overtime: number, marked: number): {
   if (marked < overtime) return { type: 'warning', text: `${head},還差 ${num(overtime - marked)} 節` }
   return { type: 'error', text: `${head},多標了 ${num(marked - overtime)} 節` }
 }
+
+/** 「12/24」:日期用瀏覽器所在時區(學校電腦)。 */
+function md(iso: string): string {
+  const d = new Date(iso)
+  return `${d.getMonth() + 1}/${d.getDate()}`
+}
+
+/** v1.9.8:「已於 12/24 由王組長鎖定」。 */
+export function lockText(at: string | null, by: string | null): string {
+  const when = at ? `已於 ${md(at)} ` : '已'
+  return `${when}${by ? `由${by}` : ''}鎖定`
+}
+
+/** v1.9.8:「最後修改:12/20 王組長」。從沒標過回空字串。 */
+export function changedText(at: string | null, by: string | null): string {
+  if (!at) return ''
+  return `最後修改:${md(at)}${by ? ` ${by}` : ''}`
+}

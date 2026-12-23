@@ -795,6 +795,11 @@
       <td>一列 = 一位老師的一個格子:<code>semester_id</code>、<code>teacher_id</code>、<code>weekday</code>、<code>period_no</code>(<code>uq(semester_id, teacher_id, weekday, period_no)</code>)。<strong>跟著學期與老師存,不跟著課表格子</strong>:重新發布課表後,老師同一個時段還有課就自動保留;已經沒有他的課的標記留著但不算數、不印出(API 回 <code>stale</code>,畫面提醒重標),組長再標一次就清掉。只看目前已發布課表;節數算法同配課頁(一格一節,單雙週一格半節),超鐘點節數照 <code>teacher_loads</code> 的 delta。不算金額、不扣請假。匯出教師課表(<code>timetable_export.teacher_grid</code>)在那幾格的科目後面加「（超）」;超鐘點明細(<code>services/overtime.py</code>)附 <code>marked</code>/<code>marked_slots</code>。服務在 <code>services/overtime_slots.py</code></td>
       </tr>
       <tr>
+      <td><code>overtime_slot_lock</code></td>
+      <td><strong>鎖定超鐘點節次</strong>(v1.9.8,遷移 0026)</td>
+      <td>一個學期最多一列(<code>uq(semester_id)</code>):<code>locked_by</code>(姓名快照)、<code>locked_at</code>。有這一列 = 已鎖定,<code>set_slots</code> 一律回 409(要改先解鎖);解鎖就刪掉。不寫死期限,什麼時候鎖由學校決定。鎖定、解鎖寫操作紀錄(<code>lock_overtime_slots</code>/<code>unlock_overtime_slots</code>);每位老師的最後修改時間與修改人從 <code>action = overtime_slots</code> 的操作紀錄取(<code>services/overtime_slots.last_changes</code>)</td>
+      </tr>
+      <tr>
       <td><code>homeroom_window</code> / <code>homeroom_swap</code></td>
       <td><strong>國小導師調整課表</strong>(v1.9.0,遷移 0024)</td>
       <td><code>homeroom_window</code> 每學期至多一筆(<code>uq(semester_id)</code>):開放哪份草稿(<code>timetable_id</code>)、<code>opens_at</code>/<code>closes_at</code>(到分,存 UTC;畫面送來不帶時區的時間當學校時區)。狀態由讀取時推導:upcoming/open/closed,那份課表不是草稿就是 published。提早結束 = 截止改成現在。<code>homeroom_swap</code> 是導師每次互換一筆:兩格的 id(不設外鍵,組長之後刪改格位仍留紀錄)、換之前的位置與節次名稱、科目、<code>reverted_at</code>。<strong>導師身分不另存</strong>:這學期 <code>class_unit.track = elementary</code> 的 <code>homeroom_teacher</code>(教師資料在職、<code>teacher.user_id</code> 綁定登入帳號),每學期跟著班級設定變。只能互換自己班(單班排課單位)、只有自己一位教師的兩格不同科目、同長度的課,不能動鎖定、群組、單雙週的課,也不能排進空堂;互換後教師與班級佔用的時段不變,只需 <code>conflict_checker.check_placements</code> 兩格一起檢查連堂、H10 每日上限、場地。退回要求兩格仍在互換後的位置(否則請先退回後面的)。服務在 <code>services/homeroom_swaps.py</code></td>

@@ -1,5 +1,7 @@
 """課表上指定的超鐘點節次(v1.9.7)。"""
 
+from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 
@@ -25,3 +27,18 @@ class TeacherSlotsOut(BaseModel):
     marked: float | None = None
     slots: list[SlotOut] = []
     stale: list[SlotOut] = []
+    # v1.9.8:最後一次修改標記的時間與修改人(從沒標過為 None)
+    updated_at: datetime | None = None
+    updated_by: str | None = None
+
+
+class OvertimeLockIn(BaseModel):
+    locked: bool
+
+
+class OvertimeLockOut(BaseModel):
+    """v1.9.8:整個學期的超鐘點節次是否鎖定。"""
+
+    locked: bool
+    locked_at: datetime | None = None
+    locked_by: str | None = None

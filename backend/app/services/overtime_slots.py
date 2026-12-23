@@ -7,18 +7,26 @@
 節數的算法與配課頁一致:一格一節;單雙週的課一格算半節(單、雙週都在同一格就是一節)。
 超鐘點節數照配課頁(配課總節數 − 應授,沒填基本鐘點、寒暑假輔導不算)。
 已標的節數和超鐘點節數不一樣時只提醒、不擋——要標哪幾節由學校決定。
+
+v1.9.8:組長可以把整個學期的標記鎖定(`OvertimeSlotLock`),鎖定後 `set_slots` 一律拒絕,
+要改先解鎖;每位老師的最後修改時間與修改人從操作紀錄(action = overtime_slots)取。
 """
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.week_parity import weekly_load
+from app.models.audit import AuditLog
 from app.models.basedata import Teacher
-from app.models.overtime_slot import OvertimeSlot
+from app.models.overtime_slot import OvertimeSlot, OvertimeSlotLock
 from app.models.period import PeriodTable
 from app.models.timetable import ScheduleEntry, Timetable, TimetableStatus
+from app.models.user import User
 from app.services import assignments as assignment_service
 
 Slot = tuple[int, int]  # (weekday, period_no)
@@ -118,11 +126,62 @@ def valid_slots(db: Session, semester_id: int) -> dict[int, set[Slot]]:
     return {t.teacher_id: set(t.slots) for t in summary(db, semester_id) if t.slots}
 
 
+def get_lock(db: Session, semester_id: int) -> OvertimeSlotLock | None:
+    return db.scalar(select(OvertimeSlotLock).where(OvertimeSlotLock.semester_id == semester_id))
+
+
+def lock_text(lock: OvertimeSlotLock) -> str:
+    """「12/24 由王組長鎖定」。時間以學校時區(settings.tz)顯示;沒帶時區的視為 UTC。"""
+    at = lock.locked_at
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=UTC)
+    at = at.astimezone(ZoneInfo(settings.tz))
+    who = f"由{lock.locked_by}" if lock.locked_by else ""
+    return f"{at.month}/{at.day} {who}鎖定"
+
+
+def set_lock(db: Session, semester_id: int, locked: bool, by_name: str) -> OvertimeSlotLock | None:
+    """鎖定或解鎖。已經是那個狀態就不動(不重寫鎖定時間)。"""
+    lock = get_lock(db, semester_id)
+    if locked and lock is None:
+        lock = OvertimeSlotLock(semester_id=semester_id, locked_by=by_name[:64])
+        db.add(lock)
+        db.flush()
+        db.refresh(lock)
+    elif not locked and lock is not None:
+        db.delete(lock)
+        db.flush()
+        lock = None
+    return lock
+
+
+def last_changes(db: Session, teacher_ids: list[int]) -> dict[int, tuple[datetime, str]]:
+    """每位老師標記的最後修改時間與修改人(姓名,帳號刪除後用當時的帳號)。"""
+    if not teacher_ids:
+        return {}
+    rows = db.execute(
+        select(AuditLog.target_id, AuditLog.created_at, AuditLog.username, User.display_name)
+        .outerjoin(User, User.id == AuditLog.user_id)
+        .where(AuditLog.action == "overtime_slots", AuditLog.target_type == "teacher",
+               AuditLog.target_id.in_(teacher_ids))
+        .order_by(AuditLog.created_at, AuditLog.id)
+    )
+    out: dict[int, tuple[datetime, str]] = {}
+    for tid, at, username, display in rows:
+        if tid is not None:
+            out[tid] = (at, display or username)  # 依時間排序,留下最後一筆
+    return out
+
+
 def set_slots(db: Session, semester_id: int, teacher_id: int, slots: list[Slot]) -> TeacherSlots:
     """整批取代這位老師的標記。每一格都要是他在已發布課表上有課的格子。"""
     teacher = db.get(Teacher, teacher_id)
     if teacher is None or teacher.semester_id != semester_id:
         raise OvertimeSlotError("找不到這位教師", 404)
+    lock = get_lock(db, semester_id)
+    if lock is not None:
+        raise OvertimeSlotError(
+            f"超鐘點節次已在 {lock_text(lock)},要修改請先解鎖", 409)
     tt = published_timetable(db, semester_id)
     if tt is None:
         raise OvertimeSlotError("這個學期還沒有發布課表,發布後才能標記超鐘點節次")

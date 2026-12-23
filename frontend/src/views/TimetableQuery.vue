@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import {
-  NAlert, NButton, NButtonGroup, NCard, NDatePicker, NEmpty, NRadioButton, NRadioGroup, NSelect,
-  NSpace, NTag, NText, useMessage,
+  NAlert, NButton, NButtonGroup, NCard, NDatePicker, NEmpty, NPopconfirm, NRadioButton,
+  NRadioGroup, NSelect, NSpace, NTag, NText, useMessage,
 } from 'naive-ui'
 import { computed, onMounted, ref, watch } from 'vue'
 import { crossTableNote, extraRows } from '@/components/timetable/crossTable'
 import { mergeGroups } from '@/components/timetable/groupCells'
-import { badgeFor, markStatus, slotKey, splitSpans } from '@/components/timetable/overtimeCells'
+import {
+  badgeFor, changedText, lockText, markStatus, slotKey, splitSpans,
+} from '@/components/timetable/overtimeCells'
 import { dayLabels, weekChangeText, weekEntries } from '@/components/timetable/weekCells'
 import TimetableGrid from '@/components/timetable/TimetableGrid.vue'
 import type { CardMark, GridEntry, PeriodCell } from '@/components/timetable/types'
-import { listOvertimeSlots, putOvertimeSlots } from '@/api/overtimeSlots'
-import type { SlotRef, TeacherSlots } from '@/api/overtimeSlots'
+import {
+  getOvertimeLock, listOvertimeSlots, putOvertimeLock, putOvertimeSlots,
+} from '@/api/overtimeSlots'
+import type { OvertimeLock, SlotRef, TeacherSlots } from '@/api/overtimeSlots'
 import {
   getMyTeacher, getPublishedTimetable, getPublishedWeek, publishedSemesters,
 } from '@/api/timetables'
@@ -96,10 +100,13 @@ async function load(id: number) {
   sid.value = id
   ;[data.value, me.value] = await Promise.all([getPublishedTimetable(id), getMyTeacher(id)])
   otRows.value = []
+  otLock.value = null
   otMode.value = false
   if (data.value) {
     try {
-      otRows.value = await listOvertimeSlots(id)
+      ;[otRows.value, otLock.value] = await Promise.all([
+        listOvertimeSlots(id), getOvertimeLock(id),
+      ])
     } catch {
       // 讀不到超鐘點標記不影響看課表
     }
@@ -231,6 +238,31 @@ const otMarked = computed(() =>
 const otStatus = computed(() =>
   markStatus(otRow.value?.overtime ?? 0, otRow.value?.marked ?? 0))
 watch([teacherId, view, weekMode], () => { otMode.value = false })
+
+// v1.9.8:組長確認大家都標好後鎖定整個學期,鎖定後不能改(避免誤點、學期中改來改去)
+const otLock = ref<OvertimeLock | null>(null)
+const otLocked = computed(() => otLock.value?.locked === true)
+const otLockLabel = computed(() =>
+  otLock.value ? lockText(otLock.value.locked_at, otLock.value.locked_by) : '')
+const otChanged = computed(() =>
+  otRow.value ? changedText(otRow.value.updated_at, otRow.value.updated_by) : '')
+// 鎖定前提醒:還有幾位老師標的節數和超鐘點不一樣
+const otUnfinished = computed(() =>
+  otRows.value.filter((r) => r.overtime !== null && r.marked !== r.overtime).length)
+const otLocking = ref(false)
+async function setOtLock(locked: boolean) {
+  if (sid.value === null) return
+  otLocking.value = true
+  try {
+    otLock.value = await putOvertimeLock(sid.value, locked)
+    if (locked) otMode.value = false
+    message.success(locked ? '已鎖定超鐘點節次' : '已解鎖,可以修改超鐘點節次')
+  } catch (e) {
+    message.error((e as Error).message || '操作失敗')
+  } finally {
+    otLocking.value = false
+  }
+}
 
 function periodName(p: number): string {
   return periods.value.find((x) => x.period_no === p)?.name ?? `第${p}節`
@@ -427,12 +459,34 @@ const entries = computed<GridEntry[]>(() =>
         <n-text v-else-if="otRow.slots.length" depth="3" style="font-size: 13px">
           標「超」的是超鐘點節次
         </n-text>
+        <n-tag v-if="otLocked" size="small" type="info" data-testid="ot-locked">
+          🔒 {{ otLockLabel }}
+        </n-tag>
         <n-button
-          v-if="canMarkOt" size="small" :type="otMode ? 'primary' : 'default'"
+          v-if="canMarkOt && !otLocked" size="small" :type="otMode ? 'primary' : 'default'"
           data-testid="ot-toggle" @click="otMode = !otMode"
         >
           {{ otMode ? '完成標記' : '標記超鐘點節次' }}
         </n-button>
+        <n-popconfirm v-if="canMarkOt && !otLocked && !otMode" @positive-click="setOtLock(true)">
+          <template #trigger>
+            <n-button size="small" :loading="otLocking" data-testid="ot-lock">鎖定</n-button>
+          </template>
+          鎖定後,全校老師的超鐘點節次都不能再改,要改需先解鎖。
+          <template v-if="otUnfinished > 0">
+            <br>還有 {{ otUnfinished }} 位老師標的節數和超鐘點不一樣。
+          </template>
+          <br>確定鎖定?
+        </n-popconfirm>
+        <n-popconfirm v-if="canMarkOt && otLocked" @positive-click="setOtLock(false)">
+          <template #trigger>
+            <n-button size="small" :loading="otLocking" data-testid="ot-unlock">解鎖</n-button>
+          </template>
+          解鎖後就可以修改超鐘點節次,改完記得再鎖定。確定解鎖?
+        </n-popconfirm>
+        <n-text v-if="otChanged && !otMode" depth="3" style="font-size: 12px" data-testid="ot-changed">
+          {{ otChanged }}
+        </n-text>
         <n-text v-if="otMode" depth="3" style="font-size: 12px" data-testid="ot-hint">
           點課表上的課標成超鐘點,再點一次取消;連堂每一節分開標,改了就自動儲存。
           匯出這位老師的課表時,標記的格子會加註「（超）」。
@@ -444,9 +498,12 @@ const entries = computed<GridEntry[]>(() =>
       >
         {{ otStaleText }}標記為超鐘點,但目前發布的課表上這位老師這幾節已經沒有課(課表重新發布過),
         不算數、也不會印出,請重新標記。
-        <n-button size="tiny" :disabled="otSaving" data-testid="ot-stale-clear" @click="clearStale">
+        <n-button
+          size="tiny" :disabled="otSaving || otLocked" data-testid="ot-stale-clear" @click="clearStale"
+        >
           清除這些標記
         </n-button>
+        <n-text v-if="otLocked" depth="3">(已鎖定,要清除請先解鎖)</n-text>
       </n-alert>
 
       <n-card size="small" data-testid="tq-grid">
