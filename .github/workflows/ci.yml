@@ -102,7 +102,12 @@ jobs:
         # 先升級 pip:基底映像內建的 pip 版本較舊(正式映像建置時一樣會先升級)
         run: python -m pip install --upgrade pip && pip install -e ".[export]" pip-audit
       - name: pip-audit
-        run: pip-audit --skip-editable --desc on --progress-spinner off
+        # 暫時略過(Pillow 出修正版後拿掉):
+        # CVE-2026-137940 Pillow ImageMath 整數除法溢位。Pillow 由 WeasyPrint(匯出 PDF)間接安裝,
+        # 系統沒有用到 ImageMath,也不接受使用者上傳 TIFF;2026-12-23 公布時還沒有修正版(最新 13.0.0)。
+        run: >-
+          pip-audit --skip-editable --desc on --progress-spinner off
+          --ignore-vuln CVE-2026-137940
 
   # 升級程式(v1.8.0):在學校主機上執行,語法錯誤要在發版前擋下。
   # 實際升級、退回的流程在發版前以正式映像實測(見 docs/deploy/upgrade.md)。
