@@ -233,6 +233,9 @@ function onCellDrop(w: number, p: number, ev: DragEvent) {
               @click="emit('select', entryAt(w, p)!)"
             >
               <span v-if="entryAt(w, p)!.locked" class="tg-lock" title="已鎖定">🔒</span>
+              <span v-if="entryAt(w, p)!.badge" class="tg-badge" data-testid="tg-badge">
+                {{ entryAt(w, p)!.badge }}
+              </span>
               <template v-if="weeksAt(w, p).length">
                 <div
                   v-for="x in weeksAt(w, p)" :key="x.id" class="tg-week-line" data-testid="tg-week"
@@ -299,6 +302,10 @@ function onCellDrop(w: number, p: number, ev: DragEvent) {
 }
 .tg-card.is-locked { background: rgba(128, 128, 128, 0.15); border-color: rgba(128,128,128,0.45); cursor: default; }
 .tg-lock { position: absolute; top: 2px; right: 4px; font-size: 11px; }
+.tg-badge {
+  position: absolute; top: 2px; right: 3px; padding: 0 4px; border-radius: 3px;
+  background: #d03050; color: #fff; font-size: 11px; font-weight: 700; line-height: 16px;
+}
 .tg-subject { font-weight: 600; font-size: 13px; }
 .tg-teacher { font-size: 12px; opacity: 0.85; }
 .tg-room { font-size: 11px; opacity: 0.65; }

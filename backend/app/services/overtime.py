@@ -67,6 +67,9 @@ class TeacherOvertime:
     overtime: float
     after_graduation: float
     items: list[OvertimeItem] = field(default_factory=list)
+    # 課表上指定的超鐘點節次(v1.9.7):已標幾節、標在哪(「週一第三節」)
+    marked: float = 0.0
+    marked_slots: list[str] = field(default_factory=list)
 
     @property
     def graduation_loss(self) -> float:
@@ -170,6 +173,10 @@ def overtime_report(
     for tid, aid, uid, per_week, parity in rows:
         by_teacher.setdefault(tid, []).append((aid, uid, weekly_load(per_week, parity)))
 
+    from app.services import overtime_slots
+    marks = {t.teacher_id: t for t in overtime_slots.summary(db, semester_id)}
+    label = overtime_slots.slot_labeler(db, semester_id)
+
     teachers: list[TeacherOvertime] = []
     for load in assignment_service.teacher_loads(db, semester_id):
         # 沒填基本鐘點的老師談不上超鐘點(與配課頁的判斷一致)
@@ -201,6 +208,9 @@ def overtime_report(
             teacher_id=load["teacher_id"], name=load["name"], target=load["target"],
             assigned=load["assigned"], overtime=load["delta"],
             after_graduation=load["delta"] - lost, items=items,
+            marked=marks[load["teacher_id"]].marked if load["teacher_id"] in marks else 0.0,
+            marked_slots=[label(s) for s in marks[load["teacher_id"]].slots]
+            if load["teacher_id"] in marks else [],
         ))
     return OvertimeReport(
         tutoring=False, grades=grades, graduating=graduating, teachers=teachers,
@@ -219,15 +229,20 @@ def build_workbook(report: OvertimeReport) -> bytes:
     wb = Workbook()
     ws_sum = wb.active
     ws_sum.title = "彙總"
-    ws_sum.append(["教師", "應授", "已配", "超鐘點", "畢業後超鐘點", "畢業後少幾節"])
+    ws_sum.append([
+        "教師", "應授", "已配", "超鐘點", "畢業後超鐘點", "畢業後少幾節",
+        "課表已標", "課表標在",
+    ])
     for t in report.teachers:
         ws_sum.append([
             t.name, t.target, _n(t.assigned), _n(t.overtime),
             _n(t.after_graduation), _n(t.graduation_loss),
+            _n(t.marked), "、".join(t.marked_slots),
         ])
     ws_sum.append([])
     ws_sum.append([f"畢業年級:{grad_text}"])
     ws_sum.append(["超鐘點標法:年級由高到低,同一班先標滿;單雙週的課每週算一半;不含金額"])
+    ws_sum.append(["課表已標:在「課表查詢」的教師課表上指定的超鐘點節次(只算已發布課表上還有課的格子)"])
 
     ws_detail = wb.create_sheet("明細")
     ws_detail.append(["教師", "班級", "科目", "每週節數", "標為超鐘點", "畢業班"])

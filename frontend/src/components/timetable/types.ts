@@ -25,6 +25,8 @@ export interface GridEntry {
   // 某一週實際課表(v1.4.15)的異動:off 原本的課沒上(劃線)、pending 請假待處理、
   // cover 代課/併班、swap 調課。沒有異動時不設
   change?: 'off' | 'pending' | 'cover' | 'swap'
+  // 卡片右上角的小標籤(v1.9.7 課表上指定的超鐘點節次:「超」)
+  badge?: string
 }
 
 // 拖曳中的內容(對元件不透明,僅用於回傳給父層決策)

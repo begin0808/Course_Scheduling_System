@@ -488,6 +488,7 @@ function blockLabel(a: Assignment): string {
         <n-text depth="3" style="font-size: 13px">
           超鐘點先標在年級高的班(離畢業越近越先),同一班先標滿再換下一班;只依配課算,不算金額。
           選畢業的年級,可以看到畢業後每位老師每週還有幾節超鐘點。
+          學校若要指定課表上哪幾節是超鐘點,到「課表查詢」的教師課表標記(要先發布課表)。
         </n-text>
         <n-space align="center">
           <n-text>畢業的年級</n-text>
@@ -512,7 +513,7 @@ function blockLabel(a: Assignment): string {
           <thead>
             <tr>
               <th>教師</th><th>應授</th><th>已配</th><th>超鐘點</th>
-              <th>標在哪幾節</th><th>畢業後</th>
+              <th>標在哪個班</th><th>課表指定的節次</th><th>畢業後</th>
             </tr>
           </thead>
           <tbody>
@@ -522,6 +523,15 @@ function blockLabel(a: Assignment): string {
               <td>{{ num(t.assigned) }}</td>
               <td>{{ num(t.overtime) }}</td>
               <td>{{ otMarks(t) }}</td>
+              <td data-testid="overtime-slots">
+                <template v-if="t.marked_slots.length">
+                  {{ t.marked_slots.join('、') }}
+                  <n-text v-if="t.marked !== t.overtime" type="warning">
+                    (已標 {{ num(t.marked) }} 節)
+                  </n-text>
+                </template>
+                <n-text v-else depth="3">未指定</n-text>
+              </td>
               <td>
                 {{ num(t.after_graduation) }}
                 <n-text v-if="t.after_graduation < t.overtime" depth="3">

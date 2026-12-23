@@ -27,6 +27,7 @@ from app.api import (
     imports,
     leaves,
     notifications,
+    overtime_slots,
     semesters,
     solver,
     substitution_log,
@@ -104,6 +105,7 @@ def env():
     application.include_router(suspensions.router, prefix="/api")
     application.include_router(day_swaps.router, prefix="/api")
     application.include_router(notifications.router, prefix="/api")
+    application.include_router(overtime_slots.router, prefix="/api")
     application.include_router(settings_api.router, prefix="/api")
     application.include_router(backups.router, prefix="/api")
     application.include_router(demo.router, prefix="/api")
