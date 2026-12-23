@@ -120,6 +120,8 @@ export interface TeacherOvertime {
   overtime: number
   after_graduation: number
   items: OvertimeItem[]
+  marked: number // 課表上指定的超鐘點節數(v1.9.7)
+  marked_slots: string[] // 「週一第三節」…
 }
 export interface GradeOption {
   key: string

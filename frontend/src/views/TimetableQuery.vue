@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import {
-  NButton, NButtonGroup, NCard, NDatePicker, NEmpty, NRadioButton, NRadioGroup, NSelect, NSpace,
-  NTag, NText, useMessage,
+  NAlert, NButton, NButtonGroup, NCard, NDatePicker, NEmpty, NRadioButton, NRadioGroup, NSelect,
+  NSpace, NTag, NText, useMessage,
 } from 'naive-ui'
 import { computed, onMounted, ref, watch } from 'vue'
 import { crossTableNote, extraRows } from '@/components/timetable/crossTable'
 import { mergeGroups } from '@/components/timetable/groupCells'
+import { badgeFor, markStatus, slotKey, splitSpans } from '@/components/timetable/overtimeCells'
 import { dayLabels, weekChangeText, weekEntries } from '@/components/timetable/weekCells'
 import TimetableGrid from '@/components/timetable/TimetableGrid.vue'
-import type { GridEntry, PeriodCell } from '@/components/timetable/types'
+import type { CardMark, GridEntry, PeriodCell } from '@/components/timetable/types'
+import { listOvertimeSlots, putOvertimeSlots } from '@/api/overtimeSlots'
+import type { SlotRef, TeacherSlots } from '@/api/overtimeSlots'
 import {
   getMyTeacher, getPublishedTimetable, getPublishedWeek, publishedSemesters,
 } from '@/api/timetables'
@@ -92,6 +95,15 @@ const roomOptions = computed(() =>
 async function load(id: number) {
   sid.value = id
   ;[data.value, me.value] = await Promise.all([getPublishedTimetable(id), getMyTeacher(id)])
+  otRows.value = []
+  otMode.value = false
+  if (data.value) {
+    try {
+      otRows.value = await listOvertimeSlots(id)
+    } catch {
+      // 讀不到超鐘點標記不影響看課表
+    }
+  }
   const d = data.value
   if (!d) return
   classId.value = d.classes[0]?.id ?? null
@@ -203,8 +215,68 @@ const fixedEntries = computed<GridEntry[]>(() => {
   }))
 })
 
+// ── 課表上指定的超鐘點節次(v1.9.7):學校慣例由超鐘點老師指定週課表哪幾節是固定超鐘點 ──
+// 只在教師課表、固定課表顯示;組長(教學組長)可以點格子標記,改了就存
+const otRows = ref<TeacherSlots[]>([])
+const otMode = ref(false)
+const otSaving = ref(false)
+const canMarkOt = computed(() => auth.hasRole('admin') || auth.hasRole('scheduler'))
+const otRow = computed(() =>
+  view.value === 'teacher' && teacherId.value !== null
+    ? otRows.value.find((r) => r.teacher_id === teacherId.value) ?? null
+    : null)
+const otShown = computed(() => !weekMode.value && otRow.value !== null)
+const otMarked = computed(() =>
+  new Set((otRow.value?.slots ?? []).map((x) => slotKey(x.weekday, x.period_no))))
+const otStatus = computed(() =>
+  markStatus(otRow.value?.overtime ?? 0, otRow.value?.marked ?? 0))
+watch([teacherId, view, weekMode], () => { otMode.value = false })
+
+function periodName(p: number): string {
+  return periods.value.find((x) => x.period_no === p)?.name ?? `第${p}節`
+}
+const otStaleText = computed(() =>
+  (otRow.value?.stale ?? [])
+    .map((x) => `週${'一二三四五六日'[x.weekday - 1]}${periodName(x.period_no)}`).join('、'))
+
+const teacherEntries = computed<GridEntry[]>(() => {
+  if (view.value !== 'teacher' || weekMode.value || !otRow.value) return fixedEntries.value
+  const list = otMode.value ? splitSpans(fixedEntries.value) : fixedEntries.value
+  return list.map((e) => ({ ...e, badge: badgeFor(e, otMarked.value, periodName) }))
+})
+const otCardMarks = computed<Record<string, CardMark> | null>(() => {
+  if (!otMode.value) return null
+  return Object.fromEntries(teacherEntries.value.map((e) => [
+    String(e.id), otMarked.value.has(slotKey(e.weekday, e.period_no)) ? 'selected' : 'movable',
+  ]))
+})
+
+async function saveOt(slots: SlotRef[]) {
+  if (sid.value === null || teacherId.value === null) return
+  otSaving.value = true
+  try {
+    const row = await putOvertimeSlots(sid.value, teacherId.value, slots)
+    otRows.value = otRows.value.map((r) => (r.teacher_id === row.teacher_id ? row : r))
+  } catch (e) {
+    message.error((e as Error).message || '儲存失敗')
+  } finally {
+    otSaving.value = false
+  }
+}
+function onCardSelect(e: GridEntry) {
+  if (!otMode.value || otSaving.value || !otRow.value) return
+  const key = slotKey(e.weekday, e.period_no)
+  const cur = otRow.value.slots
+  void saveOt(otMarked.value.has(key)
+    ? cur.filter((x) => slotKey(x.weekday, x.period_no) !== key)
+    : [...cur, { weekday: e.weekday, period_no: e.period_no }])
+}
+function clearStale() {
+  if (otRow.value) void saveOt(otRow.value.slots)
+}
+
 const entries = computed<GridEntry[]>(() =>
-  weekMode.value ? (weekData.value ? weekEntries(weekData.value, periods.value) : []) : fixedEntries.value)
+  weekMode.value ? (weekData.value ? weekEntries(weekData.value, periods.value) : []) : teacherEntries.value)
 </script>
 
 <template>
@@ -346,12 +418,43 @@ const entries = computed<GridEntry[]>(() =>
         </template>
       </n-space>
 
+      <n-space v-if="otShown && otRow" align="center" :wrap="true" data-testid="ot-bar">
+        <n-tag
+          v-if="otRow.overtime !== null" size="small" :type="otStatus.type" data-testid="ot-status"
+        >
+          {{ otStatus.text }}
+        </n-tag>
+        <n-text v-else-if="otRow.slots.length" depth="3" style="font-size: 13px">
+          標「超」的是超鐘點節次
+        </n-text>
+        <n-button
+          v-if="canMarkOt" size="small" :type="otMode ? 'primary' : 'default'"
+          data-testid="ot-toggle" @click="otMode = !otMode"
+        >
+          {{ otMode ? '完成標記' : '標記超鐘點節次' }}
+        </n-button>
+        <n-text v-if="otMode" depth="3" style="font-size: 12px" data-testid="ot-hint">
+          點課表上的課標成超鐘點,再點一次取消;連堂每一節分開標,改了就自動儲存。
+          匯出這位老師的課表時,標記的格子會加註「（超）」。
+        </n-text>
+      </n-space>
+      <n-alert
+        v-if="otShown && canMarkOt && otRow?.stale.length" type="warning" :show-icon="false"
+        data-testid="ot-stale"
+      >
+        {{ otStaleText }}標記為超鐘點,但目前發布的課表上這位老師這幾節已經沒有課(課表重新發布過),
+        不算數、也不會印出,請重新標記。
+        <n-button size="tiny" :disabled="otSaving" data-testid="ot-stale-clear" @click="clearStale">
+          清除這些標記
+        </n-button>
+      </n-alert>
+
       <n-card size="small" data-testid="tq-grid">
         <n-empty v-if="periods.length === 0" description="此學期尚無節次表" />
         <TimetableGrid
           v-else
           :periods="periods" :num-weekdays="numWeekdays" :entries="entries" readonly
-          :day-labels="weekLabels"
+          :day-labels="weekLabels" :marks="otCardMarks" @select="onCardSelect"
         />
       </n-card>
       <n-text depth="3" style="font-size: 12px">

@@ -33,6 +33,9 @@ class ExportError(Exception):
     """匯出前置條件不成立(呼叫端轉為 4xx)。"""
 
 
+OVERTIME_MARK = "（超）"  # 課表上指定的超鐘點節次(v1.9.7)
+
+
 # ── 格線模型 ────────────────────────────────────────────────
 @dataclass(frozen=True, slots=True)
 class Cell:
@@ -121,6 +124,9 @@ class _Published:
                 select(PeriodTable).where(PeriodTable.semester_id == semester_id)
             )
         }
+        # 課表上指定的超鐘點節次(v1.9.7):教師課表那幾格加註「(超)」
+        from app.services.overtime_slots import valid_slots
+        self.overtime = valid_slots(db, semester_id)
 
     def meta(self) -> Meta:
         from app.core import clock
@@ -229,10 +235,13 @@ def _grid_from(
     entries: list[_EntryView],
     lines_of,
     tables: dict[int, PeriodTable] | None = None,
+    overtime: set[tuple[int, int]] | None = None,
 ) -> Grid:
     """把某對象的格位排進節次表格線。`lines_of(entry)` 決定每格顯示哪幾行。
 
     給了 `tables`(教師/場地課表)就會在跨節次表的格子多一行實際時間。
+    `overtime`(教師課表)是標成超鐘點的 (星期, 節次),那一格的科目後面加「(超)」
+    (v1.9.7),不多佔一行,每張課表一樣長。
     """
     if table is None:
         return Grid(title=title, num_weekdays=5, rows=[])
@@ -279,11 +288,14 @@ def _grid_from(
                     e = alternating[0]
                     lines = [
                         f"{PARITY_SHORT[x.week_parity or '']} " + " ".join(lines_of(x))
+                        + (OVERTIME_MARK if overtime and (wd, pno) in overtime else "")
                         for x in alternating
                     ]
                 else:
                     e = here[-1]
                     lines = list(lines_of(e))
+                    if overtime and (wd, pno) in overtime and lines:
+                        lines[0] += OVERTIME_MARK
                 note = _time_note(e, table, tables) if tables else ""
                 if note:
                     lines.append(note)
@@ -315,7 +327,8 @@ def class_grid(pub: _Published, cls: ClassUnit) -> Grid:
 def teacher_grid(pub: _Published, teacher: Teacher) -> Grid:
     entries = [e for e in pub.entries if teacher.id in e.teacher_ids]
     return _grid_from(
-        pub.default_table(), f"{teacher.name} 課表", entries, _teacher_lines, pub.tables)
+        pub.default_table(), f"{teacher.name} 課表", entries, _teacher_lines, pub.tables,
+        pub.overtime.get(teacher.id))
 
 
 def room_grid(pub: _Published, room: Room) -> Grid:

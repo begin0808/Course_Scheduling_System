@@ -36,6 +36,7 @@ from app.models.leave import (
     LeaveType,
 )
 from app.models.notification import Notification, NotificationType
+from app.models.overtime_slot import OvertimeSlot
 from app.models.period import Period, PeriodTable, PeriodType
 from app.models.semester import Semester, SemesterStatus
 from app.models.substitution import (
@@ -49,6 +50,7 @@ from app.models.user import Role, User, UserRole
 from app.models.wizard import WizardState
 
 __all__ = [
+    "OvertimeSlot",
     "Role",
     "User",
     "UserRole",

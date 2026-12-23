@@ -173,7 +173,7 @@ def test_api_and_excel_export(env):
     wb = load_workbook(io.BytesIO(r.content))
     assert wb.sheetnames == ["彙總", "明細"]
     summary = list(wb["彙總"].iter_rows(values_only=True))
-    assert summary[1] == ("王師", 6, 4 * 3, 6, 2, 4)
+    assert summary[1] == ("王師", 6, 4 * 3, 6, 2, 4, 0, None)
     assert any(row[0] == "畢業年級:國中 9 年級" for row in summary if row)
     detail = list(wb["明細"].iter_rows(values_only=True))
     assert detail[1:] == [

@@ -149,6 +149,8 @@ class TeacherOvertimeOut(BaseModel):
     overtime: float
     after_graduation: float  # 選定年級畢業後,每週還剩幾節超鐘點
     items: list[OvertimeItemOut]
+    marked: float = 0        # 課表上指定的超鐘點節數(v1.9.7)
+    marked_slots: list[str] = []  # 「週一第三節」…
 
 
 class GradeOptionOut(BaseModel):
