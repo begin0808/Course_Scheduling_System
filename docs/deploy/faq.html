@@ -238,6 +238,8 @@
       <h2 id="效能與規模">效能與規模</h2>
       <p><strong>Q:自動排課很慢或跑不出來。</strong>
       排課是計算密集工作,受班級數、約束複雜度影響。建議主機 ≥ 4 核 8GB。無解時系統會給「衝突定位」報告,依提示放寬條件或補資源。可設定求解逾時(預設 10 分鐘),逾時取當前最佳解。</p>
+      <p><strong>Q:按了「開始排課」,一直停在「排隊中」。</strong>
+      排課 worker 一次只跑一個自動排課。v1.9.6 起畫面會寫出原因:前面還有排課在跑時,列出是哪個學期、哪份草稿(可以切過去取消);<code>worker</code> 沒在執行時,按「開始排課」就直接提示。後者用 <code>docker compose ps</code> 確認 <code>worker</code> 是 <code>Up</code>,不是的話 <code>docker compose up -d</code>,仍起不來看 <code>docker compose logs --tail=50 worker</code>(常見是主機記憶體不足)。同一個學期已有排課在跑時不能再開始一次;排課在伺服器上進行,離開頁面或重新整理不會中斷,回到自動排課頁會接回進度。</p>
       <p><strong>Q:頁面偶爾轉圈久。</strong>
       自動排課/大量匯出時 worker 較忙,但與 api 分離,一般操作不受影響。自 v1.1 起排課(<code>worker</code>)與匯出/備份(<code>worker-ops</code>)分屬兩個容器,<strong>排課進行中按匯出仍是秒回</strong>。若持續緩慢,查主機資源(<code>docker stats</code>)是否吃緊。</p>
       <p><strong>Q:匯出/備份時出現「維運背景服務(worker-ops)沒有在執行」。</strong></p>

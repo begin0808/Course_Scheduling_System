@@ -72,6 +72,48 @@ def ops_worker_available() -> bool:
         return True
 
 
+# 自動排課的 worker 沒在跑時,任務只會一直停在「排隊中」,15 分鐘後才被判定失敗(v1.9.6,
+# 組長回報「按了開始排課就卡在 1 秒」)。按下開始時就要說清楚,而不是讓人乾等。
+SOLVE_WORKER_MISSING = (
+    "排課程式(worker)沒有在執行,自動排課不會開始。請在安裝資料夾開 PowerShell 執行 "
+    "docker compose ps,確認 worker 那一行是「Up」;不是的話執行 docker compose up -d "
+    "重新啟動。仍然起不來,請用 docker compose logs --tail=50 worker 查看原因"
+)
+
+
+def solve_worker_available() -> bool:
+    """default 佇列(自動排課)上是否有 worker 在守。判斷不了時放行,理由同 ops_worker_available。"""
+    try:
+        return Worker.count(connection=redis_conn, queue=default_queue) > 0
+    except Exception:  # noqa: BLE001 - 無法判斷時保守放行
+        return True
+
+
+def solve_job_ids() -> list[str]:
+    """執行中與排隊中的自動排課,依輪到的順序(執行中在前)。
+
+    RQ 的 job_id 就是進度儲存的 job_id(enqueue_solve 時指定),呼叫端用它去讀進度。
+    default 佇列只跑自動排課。判斷不了時回空清單:頂多看不到「前面還有誰」,不擋排課。
+    """
+    from rq.registry import StartedJobRegistry
+
+    try:
+        started = StartedJobRegistry(queue=default_queue).get_job_ids()
+        return list(dict.fromkeys([*started, *default_queue.job_ids]))
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def remove_queued_solve(job_id: str) -> None:
+    """把還在排隊的自動排課從佇列拿掉(取消時)。拿不掉也沒關係:輪到時 execute 會看到已取消。"""
+    from rq.job import Job
+
+    try:
+        Job.fetch(job_id, connection=redis_conn).cancel()
+    except Exception:  # noqa: BLE001
+        logger.warning("無法從佇列移除排課任務 %s", job_id, exc_info=True)
+
+
 def enqueue_email(to: str, subject: str, body: str) -> None:
     """把一封通知信丟進佇列(通知服務於交易 commit 後呼叫)。
 

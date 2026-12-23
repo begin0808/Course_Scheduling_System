@@ -9,8 +9,8 @@ import type { ApiError } from '@/api/client'
 import { listSemesters, defaultSemester } from '@/api/semesters'
 import type { SemesterListItem } from '@/api/semesters'
 import {
-  cancelSolveJob, getConstraintConfig, getSolveJob, listRelaxable, preflight, saveConstraintConfig,
-  startAutoSchedule, stopSolveJob,
+  cancelSolveJob, getConstraintConfig, getSolveJob, listActiveSolveJobs, listRelaxable, preflight,
+  saveConstraintConfig, startAutoSchedule, stopSolveJob,
 } from '@/api/solver'
 import type {
   ConstraintConfig, PreflightIssue, PreflightReport, RelaxableOption, SolveJob,
@@ -35,7 +35,11 @@ const minutes = ref(10) // timeout 預設 10 分鐘
 const check = ref<PreflightReport | null>(null)
 const job = ref<SolveJob | null>(null)
 const blockingIssues = ref<PreflightIssue[]>([])
+// 開始不了的原因(v1.9.6):排課程式沒在跑、同學期已有排課……訊息長,不能只閃一下就消失
+const startError = ref('')
 const starting = ref(false)
+// 回到頁面時接回的、先前開始的排課(v1.9.6)
+const resumed = ref(false)
 
 const relaxable = ref<RelaxableOption[]>([])
 const allowPartial = ref(false)
@@ -147,6 +151,17 @@ const incompleteNote = computed(() => {
   return '(時間有限,可能還有其他原因未列出)'
 })
 
+const queued = computed(() => job.value?.status === 'queued')
+const queueAhead = computed(() => (queued.value ? job.value?.queue_ahead ?? [] : []))
+const semesterLabel = (id: number) => semesters.value.find((s) => s.id === id)?.label ?? '其他學期'
+// 前面的排課最晚還要多久:各自的時間上限減掉已跑的時間(無解時另有約 1 分鐘找原因,不計)
+const waitMinutes = computed(() => Math.max(1, Math.ceil(
+  queueAhead.value.reduce((n, a) => n + Math.max(0, a.max_seconds - a.elapsed), 0) / 60)))
+const aheadText = (a: { semester_id: number; source_name: string; status: string; elapsed: number }) =>
+  `${semesterLabel(a.semester_id)}「${a.source_name}」` +
+  (a.status !== 'running' ? '(排隊中)'
+    : a.elapsed < 60 ? '(排課中,剛開始)' : `(排課中,已跑 ${Math.floor(a.elapsed / 60)} 分鐘)`)
+
 const elapsedText = computed(() => {
   const s = job.value?.elapsed ?? 0
   return s < 1 ? '不到 1 秒' : `${Math.round(s)} 秒`
@@ -173,12 +188,44 @@ async function reload() {
   check.value = await preflight(sid.value)
 }
 
+function startPolling() {
+  stopPolling()
+  timer = setInterval(poll, POLL_MS)
+}
+
+/**
+ * 接回這個學期還在背景跑的排課(v1.9.6)。排課跑在伺服器上,離開頁面或重新整理都不會中斷;
+ * 以前回來看不到它,再按一次開始,新的那次就排在後面乾等,畫面停在「排隊中」。
+ */
+async function attachActive() {
+  const id = sid.value
+  if (!id) return
+  let active: SolveJob[]
+  try {
+    active = await listActiveSolveJobs(id)
+  } catch {
+    return  // 查不到就算了,不影響開始排課
+  }
+  const first = active[0]
+  if (sid.value !== id || !first) return
+  job.value = first
+  resumed.value = true
+  minutes.value = Math.max(1, Math.round(first.max_seconds / 60))
+  if (drafts.value.some((t) => t.id === first.source_timetable_id)) {
+    sourceId.value = first.source_timetable_id
+  }
+  startPolling()
+}
+
 async function onSemesterChange(id: number) {
   sid.value = id
   job.value = null
+  resumed.value = false
   blockingIssues.value = []
+  startError.value = ''
   stopPolling()
   await Promise.all([reload(), loadRules()])
+  await attachActive()
 }
 
 onMounted(async () => {
@@ -207,6 +254,7 @@ async function onStart() {
   if (!sourceId.value && !noTimetables.value) return
   starting.value = true
   blockingIssues.value = []
+  startError.value = ''
   try {
     if (!sourceId.value && sid.value) {
       const created = await createTimetable(sid.value, '草稿A')
@@ -220,15 +268,18 @@ async function onStart() {
       relax: allowPartial.value ? relax.value : [],
     })
     job.value = await getSolveJob(job_id)
-    stopPolling()
-    timer = setInterval(poll, POLL_MS)
+    resumed.value = false
+    startPolling()
   } catch (e) {
     const detail = (e as ApiError).detail as unknown
     if (detail && typeof detail === 'object' && 'issues' in detail) {
       blockingIssues.value = (detail as { issues: PreflightIssue[] }).issues
       message.error('資料未通過排課前置檢查')
     } else {
-      message.error((e as ApiError).message || '無法啟動排課')
+      startError.value = (e as ApiError).message || '無法啟動排課'
+      message.error('無法開始排課')
+      // 409:這個學期已經有排課在跑(例如另一個分頁開始的)→ 把它接回來顯示
+      if ((e as ApiError).status === 409) await attachActive()
     }
   } finally {
     starting.value = false
@@ -250,8 +301,15 @@ async function onStop() {
 }
 async function onCancel() {
   if (!job.value) return
-  await cancelSolveJob(job.value.job_id)
-  message.info('已要求取消')
+  const wasQueued = queued.value
+  job.value = await cancelSolveJob(job.value.job_id)
+  // 還在排隊的會立刻取消(v1.9.6);排課中的要等它停下來,輪詢會接到「已取消」
+  if (wasQueued) {
+    stopPolling()
+    message.info('已取消排課')
+  } else {
+    message.info('已要求取消')
+  }
 }
 
 function openResult() {
@@ -389,6 +447,12 @@ function openResult() {
             班級、教師、場地的「同時段只能有一門課」不可放寬——那是物理限制,不是政策。
           </n-text>
 
+          <n-alert
+            v-if="startError" type="error" title="無法開始排課" closable data-testid="as-start-error"
+            @close="startError = ''"
+          >
+            {{ startError }}
+          </n-alert>
           <n-alert v-if="blockingIssues.length" type="error" title="請先修正這些問題">
             <div v-for="i in blockingIssues" :key="i.code + i.subject_id" data-testid="as-blocking">
               {{ i.message }}
@@ -402,8 +466,9 @@ function openResult() {
         <n-space vertical>
           <n-space align="center">
             <n-tag :type="statusTagType" data-testid="as-status">{{ statusLabel }}</n-tag>
-            <n-text>已耗時 {{ elapsedText }} / 上限 {{ job.max_seconds }} 秒</n-text>
-            <n-text v-if="running || job.solutions" data-testid="as-solutions">
+            <n-text v-if="queued">等待開始 · 上限 {{ job.max_seconds }} 秒</n-text>
+            <n-text v-else>已耗時 {{ elapsedText }} / 上限 {{ job.max_seconds }} 秒</n-text>
+            <n-text v-if="(running && !queued) || job.solutions" data-testid="as-solutions">
               已找到 {{ job.solutions }} 個解
             </n-text>
             <!-- 部分排課的目標值被「未排入」的高額懲罰灌爆(一節 = 10000),
@@ -411,6 +476,28 @@ function openResult() {
             <n-text v-if="job.partial && !running">未排 {{ unplacedPeriods }} 節</n-text>
             <n-text v-else-if="job.objective !== null">目前目標值 {{ Math.round(job.objective) }}</n-text>
           </n-space>
+
+          <n-text v-if="resumed && running" depth="3" data-testid="as-resumed">
+            這是先前開始的排課(來源「{{ job.source_name }}」)。
+            排課在伺服器上進行,離開這一頁或重新整理都不會中斷。
+          </n-text>
+
+          <!-- 排隊中說清楚在等什麼(v1.9.6),不要只寫「排隊中、不到 1 秒」 -->
+          <n-alert
+            v-if="queued && !job.worker_online" type="error" title="排課程式沒有在執行"
+            data-testid="as-worker-offline"
+          >
+            這次排課不會開始。請在安裝資料夾開 PowerShell 執行 <code>docker compose ps</code>,
+            確認 worker 那一行是「Up」;不是的話執行 <code>docker compose up -d</code> 重新啟動。
+            仍然起不來,請用 <code>docker compose logs --tail=50 worker</code> 查看原因。
+          </n-alert>
+          <n-alert
+            v-else-if="queueAhead.length" type="info" :bordered="false" data-testid="as-queue-ahead"
+          >
+            系統一次只跑一個自動排課,前面還有:
+            <div v-for="(a, k) in queueAhead" :key="k">· {{ aheadText(a) }}</div>
+            輪到這一次會自動開始,最晚約 {{ waitMinutes }} 分鐘。不想等的話,可以切到那個學期取消它。
+          </n-alert>
 
           <n-progress
             type="line" :percentage="progressPercent"

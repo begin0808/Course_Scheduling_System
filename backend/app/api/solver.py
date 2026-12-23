@@ -18,6 +18,7 @@ from app.schemas.solver import (
     ConstraintConfigOut,
     PreflightIssue,
     PreflightOut,
+    QueuedJobBrief,
     RelaxableOption,
     SolveJobOut,
 )
@@ -136,8 +137,30 @@ def put_constraint_config(
 
 
 # ── 自動排課任務(M3-4)────────────────
-def _job_out(state: JobState) -> SolveJobOut:
-    return SolveJobOut(**{k: v for k, v in state.__dict__.items()})
+def _job_out(state: JobState, store: ProgressStore | None = None) -> SolveJobOut:
+    out = SolveJobOut(**{k: v for k, v in state.__dict__.items()})
+    if store is not None and state.status == JobStatus.queued:
+        # 排隊中要說得出在等什麼(v1.9.6):前面還有誰、排課程式是不是根本沒在跑
+        ids = job_queue.solve_job_ids()
+        if state.job_id in ids:
+            out.queue_ahead = [
+                QueuedJobBrief(semester_id=s.semester_id, source_name=s.source_name,
+                               status=s.status, elapsed=s.elapsed, max_seconds=s.max_seconds)
+                for s in _live_states(store, ids[:ids.index(state.job_id)])
+            ]
+        out.worker_online = job_queue.solve_worker_available()
+    return out
+
+
+def _live_states(store: ProgressStore, job_ids: list[str]) -> list[JobState]:
+    """還在執行或排隊、而且 worker 沒失聯的排課。佇列裡殘留的已結束任務不算。"""
+    states = (store.get(jid) for jid in job_ids)
+    return [s for s in states if s is not None and not s.done and not is_stale(s)]
+
+
+def _active_jobs(store: ProgressStore, semester_id: int) -> list[JobState]:
+    return [s for s in _live_states(store, job_queue.solve_job_ids())
+            if s.semester_id == semester_id]
 
 
 def _get_job(store: ProgressStore, job_id: str) -> JobState:
@@ -198,6 +221,18 @@ def start_auto_schedule(
             },
         )
 
+    # 同一個學期一次只排一個(v1.9.6)。以前離開頁面再回來看不到背景還在跑的那一次,
+    # 再按一次開始,新的這次就排在後面乾等,畫面停在「排隊中、不到 1 秒」。
+    active = _active_jobs(store, tt.semester_id)
+    if active:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"這個學期已經有一個自動排課在進行(來源「{active[0].source_name}」)。"
+            "請等它結束,或在「排課進度」按「取消排課」後再重新開始",
+        )
+    if not job_queue.solve_worker_available():
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, job_queue.SOLVE_WORKER_MISSING)
+
     job_id = uuid.uuid4().hex
     store.create(JobState(
         job_id=job_id, status=JobStatus.queued.value, semester_id=tt.semester_id,
@@ -227,10 +262,27 @@ def get_solve_job(
     """輪詢進度。worker 失聯時回報明確錯誤,而不是讓前端永遠轉圈。"""
     state = _get_job(store, job_id)
     if is_stale(state):
+        never_started = state.status == JobStatus.queued
         state.status = JobStatus.failed.value
-        state.error = "排課工作程序中斷(worker 可能已重啟),請重新啟動排課"
+        if never_started and not job_queue.solve_worker_available():
+            state.error = job_queue.SOLVE_WORKER_MISSING
+        else:
+            state.error = "排課工作程序中斷(worker 可能已重啟),請重新啟動排課"
         store.update(job_id, status=state.status, error=state.error)
-    return _job_out(state)
+    return _job_out(state, store)
+
+
+@router.get("/solver/jobs", response_model=list[SolveJobOut])
+def list_active_solve_jobs(
+    semester_id: int = Query(...),
+    _: object = Depends(viewer),
+    store: ProgressStore = Depends(get_progress_store),
+):
+    """這個學期還在執行或排隊中的自動排課(v1.9.6)。
+
+    排課跑在背景,離開頁面或重新整理都不會中斷;回到自動排課頁時用這支接回進度。
+    """
+    return [_job_out(s, store) for s in _active_jobs(store, semester_id)]
 
 
 @router.post("/solver/jobs/{job_id}/stop", response_model=SolveJobOut)
@@ -239,11 +291,13 @@ def stop_solve_job(
     _: object = Depends(editor),
     store: ProgressStore = Depends(get_progress_store),
 ):
-    """提前結束:停止搜尋但保留當下最佳解,仍會寫出結果草稿。"""
+    """提前結束:停止搜尋但保留當下最佳解,仍會寫出結果草稿。還在排隊的沒有解可留,等同取消。"""
     state = _get_job(store, job_id)
-    if not state.done:
+    if state.status == JobStatus.queued:
+        _cancel_queued(store, job_id)
+    elif not state.done:
         store.request(job_id, ControlAction.stop)
-    return _job_out(_get_job(store, job_id))
+    return _job_out(_get_job(store, job_id), store)
 
 
 @router.post("/solver/jobs/{job_id}/cancel", response_model=SolveJobOut)
@@ -254,6 +308,19 @@ def cancel_solve_job(
 ):
     """取消:停止搜尋並丟棄結果,不產生新草稿。"""
     state = _get_job(store, job_id)
-    if not state.done:
+    if state.status == JobStatus.queued:
+        _cancel_queued(store, job_id)
+    elif not state.done:
         store.request(job_id, ControlAction.cancel)
-    return _job_out(_get_job(store, job_id))
+    return _job_out(_get_job(store, job_id), store)
+
+
+def _cancel_queued(store: ProgressStore, job_id: str) -> None:
+    """還在排隊的直接取消、拿出佇列(v1.9.6)。
+
+    以前只留一個取消要求,要等輪到它、worker 接手才會變成「已取消」;前面那個排課
+    若要跑十分鐘,畫面就一直停在「排隊中」,看起來像取消沒反應。
+    """
+    store.request(job_id, ControlAction.cancel)
+    store.update(job_id, status=JobStatus.cancelled.value, heartbeat=time.time(), error=None)
+    job_queue.remove_queued_solve(job_id)

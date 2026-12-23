@@ -93,6 +93,10 @@ def execute(
     relax: Sequence[str] = (),
 ) -> None:
     """實際流程。與 RQ 解耦,測試可直接呼叫(記憶體版 store + 測試 session)。"""
+    state = store.get(job_id)
+    if state is not None and state.done:
+        # 排隊時就被取消了(v1.9.6);佇列沒拿掉的話,輪到時在這裡直接結束,不要再改回「排課中」
+        return
     source = db.get(Timetable, timetable_id)
     if source is None:
         store.update(job_id, status=JobStatus.failed.value, error="找不到來源課表",

@@ -94,6 +94,18 @@ export interface SolveJob {
   partial: boolean
   conflict: ConflictReport | null
   unscheduled: UnscheduledCourse[] | null
+  /** 排隊中才有(v1.9.6):前面還在跑或排隊的自動排課 */
+  queue_ahead: QueuedJobBrief[]
+  /** 排課程式(worker)是否在執行;排隊中才有意義 */
+  worker_online: boolean
+}
+
+export interface QueuedJobBrief {
+  semester_id: number
+  source_name: string
+  status: JobStatus
+  elapsed: number
+  max_seconds: number
 }
 
 export interface ConstraintConfig {
@@ -131,6 +143,9 @@ export const startAutoSchedule = (
   })
 
 export const getSolveJob = (jobId: string): Promise<SolveJob> => apiGet(`/solver/jobs/${jobId}`)
+/** 這個學期還在執行或排隊的自動排課(v1.9.6):回到頁面時接回進度 */
+export const listActiveSolveJobs = (semesterId: number): Promise<SolveJob[]> =>
+  apiGet(`/solver/jobs?semester_id=${semesterId}`)
 export const stopSolveJob = (jobId: string): Promise<SolveJob> =>
   apiPost(`/solver/jobs/${jobId}/stop`)
 export const cancelSolveJob = (jobId: string): Promise<SolveJob> =>

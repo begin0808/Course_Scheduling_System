@@ -50,6 +50,10 @@ def sched(env, monkeypatch):
                           allow_partial, relax)
 
     monkeypatch.setattr(job_queue, "enqueue_solve", fake_enqueue)
+    # 佇列狀態(v1.9.6):預設沒有別的排課在跑、worker 在線;個別測試再覆寫
+    monkeypatch.setattr(job_queue, "solve_job_ids", lambda: [])
+    monkeypatch.setattr(job_queue, "solve_worker_available", lambda: True)
+    monkeypatch.setattr(job_queue, "remove_queued_solve", lambda job_id: None)
 
     sid = client.post(
         "/api/semesters", json={"academic_year": 115, "term": 1, "template_key": "junior_high"}
@@ -448,3 +452,109 @@ def test_timeout_on_a_solvable_problem_says_so(sched):
     assert "確實排得出來" in got.error
     assert got.conflict["status"] == "feasible"
     assert got.conflict["causes"] == []
+
+
+# ── v1.9.6:排隊中說得出在等什麼、回到頁面接回背景的排課 ──────────
+def _job(store, job_id, sid, tid, status=JobStatus.running.value, **kw):
+    store.create(JobState(job_id=job_id, status=status, semester_id=sid,
+                          source_timetable_id=tid, source_name="草稿A", max_seconds=600, **kw))
+
+
+def test_active_jobs_lists_live_jobs_of_this_semester(sched, monkeypatch):
+    client, db, sid, tid, store, _calls = sched
+    _job(store, "run", sid, tid)
+    _job(store, "other-sem", sid + 999, tid)
+    _job(store, "done", sid, tid, status=JobStatus.finished.value)
+    _job(store, "dead", sid, tid, heartbeat=time.time() - 120)
+    monkeypatch.setattr(job_queue, "solve_job_ids",
+                        lambda: ["run", "other-sem", "done", "dead", "gone"])
+
+    body = client.get(f"/api/solver/jobs?semester_id={sid}").json()
+    assert [j["job_id"] for j in body] == ["run"], "只接回這學期、還活著的排課"
+
+
+def test_start_rejected_while_same_semester_job_is_running(sched, monkeypatch):
+    client, db, sid, tid, store, calls = sched
+    _seed_courses(client, sid)
+    _job(store, "run", sid, tid)
+    monkeypatch.setattr(job_queue, "solve_job_ids", lambda: ["run"])
+
+    resp = _start(client, tid)
+    assert resp.status_code == 409
+    assert "已經有一個自動排課在進行" in resp.json()["detail"]
+    assert calls == [], "不能再丟一個進佇列乾等"
+
+
+def test_start_allowed_while_other_semester_job_is_running(sched, monkeypatch):
+    client, db, sid, tid, store, calls = sched
+    _seed_courses(client, sid)
+    _job(store, "run", sid + 999, tid)
+    monkeypatch.setattr(job_queue, "solve_job_ids", lambda: ["run"])
+
+    assert _start(client, tid).status_code == 202
+    assert len(calls) == 1
+
+
+def test_start_rejected_when_solve_worker_is_missing(sched, monkeypatch):
+    client, db, sid, tid, store, calls = sched
+    _seed_courses(client, sid)
+    monkeypatch.setattr(job_queue, "solve_worker_available", lambda: False)
+
+    resp = _start(client, tid)
+    assert resp.status_code == 503
+    assert "docker compose ps" in resp.json()["detail"]  # 說得出怎麼處理
+    assert calls == []
+
+
+def test_queued_job_reports_what_it_is_waiting_for(sched, monkeypatch):
+    client, db, sid, tid, store, _calls = sched
+    _job(store, "first", sid + 999, tid, elapsed=120.0)
+    _job(store, "second", sid, tid, status=JobStatus.queued.value)
+    monkeypatch.setattr(job_queue, "solve_job_ids", lambda: ["first", "second"])
+
+    body = client.get("/api/solver/jobs/second").json()
+    assert body["worker_online"] is True
+    assert [(a["semester_id"], a["status"], a["elapsed"]) for a in body["queue_ahead"]] == [
+        (sid + 999, "running", 120.0),
+    ]
+    # 執行中的不必算佇列
+    assert client.get("/api/solver/jobs/first").json()["queue_ahead"] == []
+
+
+def test_queued_job_reports_missing_worker(sched, monkeypatch):
+    client, db, sid, tid, store, _calls = sched
+    _job(store, "q", sid, tid, status=JobStatus.queued.value)
+    monkeypatch.setattr(job_queue, "solve_job_ids", lambda: ["q"])
+    monkeypatch.setattr(job_queue, "solve_worker_available", lambda: False)
+
+    body = client.get("/api/solver/jobs/q").json()
+    assert body["status"] == JobStatus.queued.value
+    assert body["worker_online"] is False
+
+
+def test_stale_queued_job_without_worker_says_so(sched, monkeypatch):
+    client, db, sid, tid, store, _calls = sched
+    _job(store, "q", sid, tid, status=JobStatus.queued.value, heartbeat=time.time() - 3600)
+    monkeypatch.setattr(job_queue, "solve_worker_available", lambda: False)
+
+    body = client.get("/api/solver/jobs/q").json()
+    assert body["status"] == JobStatus.failed.value
+    assert "排課程式(worker)沒有在執行" in body["error"]
+
+
+@pytest.mark.parametrize("action", ["cancel", "stop"])
+def test_cancelling_queued_job_takes_effect_immediately(sched, monkeypatch, action):
+    client, db, sid, tid, store, _calls = sched
+    _seed_courses(client, sid)
+    _job(store, "q", sid, tid, status=JobStatus.queued.value)
+    removed: list[str] = []
+    monkeypatch.setattr(job_queue, "remove_queued_solve", removed.append)
+
+    body = client.post(f"/api/solver/jobs/q/{action}").json()
+    assert body["status"] == JobStatus.cancelled.value, "不必等輪到它才變成已取消"
+    assert removed == ["q"]
+
+    # 佇列沒拿掉、還是輪到了:直接結束,不產生結果草稿,也不改回排課中
+    solve_job.execute(db, store, "q", tid, 20, 1)
+    assert store.get("q").status == JobStatus.cancelled.value
+    assert db.query(Timetable).filter_by(semester_id=sid).count() == 1
