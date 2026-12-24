@@ -173,7 +173,9 @@ def test_api_and_excel_export(env):
     wb = load_workbook(io.BytesIO(r.content))
     assert wb.sheetnames == ["彙總", "明細"]
     summary = list(wb["彙總"].iter_rows(values_only=True))
-    assert summary[1] == ("王師", 6, 4 * 3, 6, 2, 4, 0, None)
+    # 沒人在課表上標過超鐘點節次(v1.9.9):不列「課表已標」「課表標在」
+    assert summary[0][-1] == "畢業後少幾節"
+    assert summary[1] == ("王師", 6, 4 * 3, 6, 2, 4)
     assert any(row[0] == "畢業年級:國中 9 年級" for row in summary if row)
     detail = list(wb["明細"].iter_rows(values_only=True))
     assert detail[1:] == [

@@ -250,6 +250,11 @@ const otChanged = computed(() =>
 const otUnfinished = computed(() =>
   otRows.value.filter((r) => r.overtime !== null && r.marked !== r.overtime).length)
 const otLocking = ref(false)
+// v1.9.9:學期裡沒人標過、也沒鎖定 = 學校沒這個慣例:不顯示「還差幾節」與鎖定,
+// 只留一個不起眼的「標記超鐘點節次」按鈕給要用的組長(按下去就照常顯示)
+const otInUse = computed(() =>
+  otLocked.value || otRows.value.some((r) => r.slots.length > 0 || r.stale.length > 0))
+const otFull = computed(() => otInUse.value || otMode.value)
 async function setOtLock(locked: boolean) {
   if (sid.value === null) return
   otLocking.value = true
@@ -450,9 +455,13 @@ const entries = computed<GridEntry[]>(() =>
         </template>
       </n-space>
 
-      <n-space v-if="otShown && otRow" align="center" :wrap="true" data-testid="ot-bar">
+      <n-space
+        v-if="otShown && otRow && (otFull || canMarkOt)" align="center" :wrap="true"
+        data-testid="ot-bar"
+      >
         <n-tag
-          v-if="otRow.overtime !== null" size="small" :type="otStatus.type" data-testid="ot-status"
+          v-if="otFull && otRow.overtime !== null" size="small" :type="otStatus.type"
+          data-testid="ot-status"
         >
           {{ otStatus.text }}
         </n-tag>
@@ -464,11 +473,13 @@ const entries = computed<GridEntry[]>(() =>
         </n-tag>
         <n-button
           v-if="canMarkOt && !otLocked" size="small" :type="otMode ? 'primary' : 'default'"
-          data-testid="ot-toggle" @click="otMode = !otMode"
+          :tertiary="!otFull" data-testid="ot-toggle" @click="otMode = !otMode"
         >
           {{ otMode ? '完成標記' : '標記超鐘點節次' }}
         </n-button>
-        <n-popconfirm v-if="canMarkOt && !otLocked && !otMode" @positive-click="setOtLock(true)">
+        <n-popconfirm
+          v-if="canMarkOt && otInUse && !otLocked && !otMode" @positive-click="setOtLock(true)"
+        >
           <template #trigger>
             <n-button size="small" :loading="otLocking" data-testid="ot-lock">鎖定</n-button>
           </template>

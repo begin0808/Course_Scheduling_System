@@ -126,6 +126,16 @@ def valid_slots(db: Session, semester_id: int) -> dict[int, set[Slot]]:
     return {t.teacher_id: set(t.slots) for t in summary(db, semester_id) if t.slots}
 
 
+def in_use(db: Session, semester_id: int) -> bool:
+    """這個學期有沒有在用「課表上指定超鐘點節次」(v1.9.9):標過任何一格,或已鎖定。
+
+    沒在用的學校(沒有這個慣例)不顯示「還差幾節」與相關欄位,免得以為一定要標。
+    """
+    marked = db.scalar(
+        select(OvertimeSlot.id).where(OvertimeSlot.semester_id == semester_id).limit(1))
+    return marked is not None or get_lock(db, semester_id) is not None
+
+
 def get_lock(db: Session, semester_id: int) -> OvertimeSlotLock | None:
     return db.scalar(select(OvertimeSlotLock).where(OvertimeSlotLock.semester_id == semester_id))
 

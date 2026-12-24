@@ -527,7 +527,9 @@ function blockLabel(a: Assignment): string {
           <thead>
             <tr>
               <th>教師</th><th>應授</th><th>已配</th><th>超鐘點</th>
-              <th>標在哪個班</th><th>課表指定的節次</th><th>畢業後</th>
+              <th>標在哪個班</th>
+              <th v-if="otReport.marks_in_use">課表指定的節次</th>
+              <th>畢業後</th>
             </tr>
           </thead>
           <tbody>
@@ -537,7 +539,7 @@ function blockLabel(a: Assignment): string {
               <td>{{ num(t.assigned) }}</td>
               <td>{{ num(t.overtime) }}</td>
               <td>{{ otMarks(t) }}</td>
-              <td data-testid="overtime-slots">
+              <td v-if="otReport.marks_in_use" data-testid="overtime-slots">
                 <template v-if="t.marked_slots.length">
                   {{ t.marked_slots.join('、') }}
                   <n-text v-if="t.marked !== t.overtime" type="warning">
