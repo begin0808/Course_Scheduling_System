@@ -19,6 +19,7 @@ interface Row {
   start_time: string | null
   end_time: string | null
   cells: Record<number, PeriodType> // weekday → type
+  labels: Record<number, string> // weekday → 不排課格子自己的名稱(v1.9.11)
 }
 
 const loading = ref(true)
@@ -48,10 +49,14 @@ function buildRows(periods: Period[], nWeekdays: number) {
   for (const p of periods) {
     let row = byNo.get(p.period_no)
     if (!row) {
-      row = { period_no: p.period_no, name: p.name, start_time: p.start_time, end_time: p.end_time, cells: {} }
+      row = {
+        period_no: p.period_no, name: p.name, start_time: p.start_time, end_time: p.end_time,
+        cells: {}, labels: {},
+      }
       byNo.set(p.period_no, row)
     }
     row.cells[p.weekday] = p.type
+    row.labels[p.weekday] = p.label ?? ''
     // 以最早出現的名稱/時間為該列代表值
   }
   const result = [...byNo.values()].sort((a, b) => a.period_no - b.period_no)
@@ -81,7 +86,9 @@ function addRow() {
   const nextNo = rows.value.length ? Math.max(...rows.value.map((r) => r.period_no)) + 1 : 1
   const cells: Record<number, PeriodType> = {}
   for (const wd of weekdays.value) cells[wd] = 'regular'
-  rows.value.push({ period_no: nextNo, name: `第 ${nextNo} 列`, start_time: null, end_time: null, cells })
+  rows.value.push({
+    period_no: nextNo, name: `第 ${nextNo} 列`, start_time: null, end_time: null, cells, labels: {},
+  })
 }
 
 function removeRow(period_no: number) {
@@ -106,6 +113,8 @@ async function save() {
           start_time: row.start_time || null,
           end_time: row.end_time || null,
           type: row.cells[wd],
+          // 只有固定用途的格子有自己的名稱;一般課顯示的是課(後端也會清掉)
+          label: row.cells[wd] === 'reserved' ? (row.labels[wd] ?? '').trim() : '',
         })
       }
     }
@@ -131,6 +140,7 @@ async function save() {
 
     <n-text depth="3">
       點選格子可變更節次類型。只有「一般課」的格位會參與排課;週三下午等不排課時段請設為「固定用途」。
+      「固定用途」的格子可以在下方填名稱(例如「教學研究」「週會」),課表上那一格會顯示這個名稱。
     </n-text>
 
     <n-spin :show="loading">
@@ -166,6 +176,12 @@ async function save() {
                       {{ PERIOD_TYPE_LABELS[row.cells[wd]] }}
                     </div>
                   </n-popselect>
+                  <!-- 固定用途的格子自己的名稱(v1.9.11):課表上那一格顯示它 -->
+                  <n-input
+                    v-if="row.cells[wd] === 'reserved'" v-model:value="row.labels[wd]"
+                    size="tiny" placeholder="名稱(選填)" :maxlength="32" class="cell-label"
+                    data-testid="pt-cell-label"
+                  />
                 </td>
                 <td>
                   <n-popconfirm @positive-click="removeRow(row.period_no)">
@@ -186,6 +202,7 @@ async function save() {
 </template>
 
 <style scoped>
+.cell-label { margin-top: 4px; }
 .period-grid {
   border-collapse: collapse;
   width: 100%;

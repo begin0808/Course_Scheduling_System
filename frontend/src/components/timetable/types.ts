@@ -6,6 +6,7 @@ export interface PeriodCell {
   period_no: number // 當日節次順序(含休息時段)
   name: string // 顯示名稱,如「第一節」「午休」
   type: string // 'regular'(可排課)| morning/lunch/homeroom/reserved(反灰)
+  label?: string // 不排課格子自己的名稱(v1.9.11),有填就取代整列的名稱
   start_time?: string | null // 'HH:MM' 或 'HH:MM:SS'
   end_time?: string | null
 }

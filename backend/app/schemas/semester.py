@@ -23,6 +23,8 @@ class PeriodIn(BaseModel):
     start_time: time | None = None
     end_time: time | None = None
     type: PeriodType = PeriodType.regular
+    # 不排課格子自己的名稱(v1.9.11),如「教學研究」;一般課存檔時一律清空
+    label: str = Field(default="", max_length=32)
 
 
 class PeriodOut(PeriodIn):

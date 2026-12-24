@@ -12,6 +12,7 @@ export interface Period {
   start_time: string | null
   end_time: string | null
   type: PeriodType
+  label?: string // 不排課格子自己的名稱(v1.9.11),如「教學研究」;一般課為空
 }
 
 export interface PeriodTable {

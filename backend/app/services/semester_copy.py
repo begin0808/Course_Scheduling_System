@@ -99,6 +99,7 @@ def copy_semester(
                     Period(
                         weekday=p.weekday, period_no=p.period_no, name=p.name,
                         start_time=p.start_time, end_time=p.end_time, type=p.type,
+                        label=p.label,
                     )
                 )
             db.add(npt)
