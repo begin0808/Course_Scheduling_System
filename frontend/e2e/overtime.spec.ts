@@ -47,9 +47,11 @@ test('超鐘點明細:年級高的班先標、同一班先標滿,選畢業年級
     await page.getByTestId('overtime-open').click()
     const row = page.getByTestId('overtime-row').filter({ hasText: '超鐘王師' })
     await expect(row).toContainText('901 超鐘英語 4 節(畢業班)、801 超鐘英語 2 節')
-    // 預設九年級畢業:剩 2 節,少 4 節
-    await expect(row.locator('td').nth(6)).toContainText('2')
-    await expect(row.locator('td').nth(6)).toContainText('少 4')
+    // 沒人在課表上標過超鐘點節次(v1.9.9):不列「課表指定的節次」
+    await expect(row.getByTestId('overtime-slots')).toHaveCount(0)
+    // 預設九年級畢業:剩 2 節,少 4 節(最後一欄是畢業後)
+    await expect(row.locator('td').last()).toContainText('2')
+    await expect(row.locator('td').last()).toContainText('少 4')
 
     // 改成八年級畢業:只少標在 801 的 2 節
     const grad = page.getByTestId('overtime-grad')
@@ -59,7 +61,7 @@ test('超鐘點明細:年級高的班先標、同一班先標滿,選畢業年級
     await page.locator('.n-base-select-option', { hasText: '國中 8 年級' }).click()
     await page.keyboard.press('Escape')
     await expect(row).toContainText('801 超鐘英語 2 節(畢業班)')
-    await expect(row.locator('td').nth(6)).toContainText('少 2')
+    await expect(row.locator('td').last()).toContainText('少 2')
 
     const [file] = await Promise.all([
       page.waitForEvent('download'),
@@ -130,9 +132,13 @@ test('課表上指定超鐘點節次:教師課表點格子標「超」、連堂�
     await page.getByTestId('tq-teacher').click()
     await page.locator('.n-base-select-option', { hasText: '指定王師' }).last().click()
 
+    // 學期裡還沒人標過(v1.9.9):只有標記按鈕,不顯示「還差幾節」與鎖定
     const status = page.getByTestId('ot-status')
-    await expect(status).toContainText('超鐘點 2 節,課表已標 0 節,還差 2 節')
+    await expect(page.getByTestId('ot-toggle')).toBeVisible()
+    await expect(status).toHaveCount(0)
+    await expect(page.getByTestId('ot-lock')).toHaveCount(0)
     await page.getByTestId('ot-toggle').click()
+    await expect(status).toContainText('超鐘點 2 節,課表已標 0 節,還差 2 節')
     // 標記模式:連堂拆成兩張卡片,點第二節與週二第一節
     const card = (wd: number, p: number) =>
       page.locator(`[data-weekday="${wd}"][data-period="${p}"] .tg-card`)

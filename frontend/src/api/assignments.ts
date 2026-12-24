@@ -133,6 +133,7 @@ export interface OvertimeReport {
   grades: GradeOption[]
   graduating: string[]
   teachers: TeacherOvertime[]
+  marks_in_use: boolean // v1.9.9:學期裡有人在課表上標過超鐘點節次(沒有就不列那一欄)
 }
 /** graduating 不給 = 用預設(各學制最高年級);給空陣列 = 不選任何年級 */
 export function overtimeQuery(semesterId: number, graduating?: string[]): string {

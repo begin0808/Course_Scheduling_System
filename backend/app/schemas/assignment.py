@@ -164,3 +164,4 @@ class OvertimeReportOut(BaseModel):
     grades: list[GradeOptionOut]
     graduating: list[str]
     teachers: list[TeacherOvertimeOut]
+    marks_in_use: bool = False  # v1.9.9:學期裡有人在課表上標過超鐘點節次

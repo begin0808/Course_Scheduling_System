@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="排課與調代課系統 v1.9.8 的完整功能清單:基礎資料、配課、手動與自動排課、發布查詢、調代課、匯出、系統管理與部署,以及目前的限制與規劃中的功能。">
+<meta name="description" content="排課與調代課系統 v1.9.9 的完整功能清單:基礎資料、配課、手動與自動排課、發布查詢、調代課、匯出、系統管理與部署,以及目前的限制與規劃中的功能。">
 <title>功能總覽 · 排課與調代課系統</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>📋</text></svg>">
 <style>
@@ -90,7 +90,7 @@
 <header>
   <div class="eyebrow">FEATURE OVERVIEW</div>
   <h1>排課與調代課系統 · 功能總覽</h1>
-  <p class="lead">目前最新版 <b>v1.9.8</b>(2026-12-24)已經具備的全部功能,依「一個學期的工作流程」整理。每項功能的操作步驟請見<a href="index.html">教學組長操作手冊</a>;各版變更細節見 <a href="https://github.com/begin0808/Course_Scheduling_System/blob/main/CHANGELOG.md">CHANGELOG</a>。遇到問題或有建議,歡迎<a href="#feedback">加入 LINE 社群、寫信或到 GitHub Issues 回報</a>。</p>
+  <p class="lead">目前最新版 <b>v1.9.9</b>(2026-12-24)已經具備的全部功能,依「一個學期的工作流程」整理。每項功能的操作步驟請見<a href="index.html">教學組長操作手冊</a>;各版變更細節見 <a href="https://github.com/begin0808/Course_Scheduling_System/blob/main/CHANGELOG.md">CHANGELOG</a>。遇到問題或有建議,歡迎<a href="#feedback">加入 LINE 社群、寫信或到 GitHub Issues 回報</a>。</p>
   <div class="meta">
     <span class="chip">單校自架 · 資料不出校</span>
     <span class="chip">開源免費(AGPL-3.0)</span>
@@ -167,7 +167,7 @@
   <tr><td>超鐘點上限</td><td>配課超過「應授 + N 節」時擋下並指名(N 預設 8,0 表示不限制;沒填基本鐘點的教師不受限)。</td><td class="ver">v1.2.0</td></tr>
   <tr><td>超鐘點明細與畢業試算</td><td>每位超鐘點的老師標在哪一班、哪一科、幾節:年級高的班先標(離畢業越近越先),同一班先標滿再換下一班。選畢業的年級,寫出畢業後每週還有幾節超鐘點;可匯出 Excel。只依配課算,不算金額。</td><td class="ver">v1.7.7</td></tr>
   <tr><td>課表上指定超鐘點節次</td><td>學校要指定週課表哪幾節是固定超鐘點時,在「課表查詢」的教師課表點格子標「超」(連堂每一節分開標),上方寫出超鐘點幾節、已標幾節;匯出教師課表(單一、全校總表、批次)那幾格加註「（超）」,超鐘點明細也寫出標在哪幾節。重新發布課表後那一節沒課的標記不算數並提醒重標。不算金額、不扣請假。</td><td class="ver">v1.9.7</td></tr>
-  <tr><td>鎖定超鐘點節次</td><td>大家都標好後,教學組長按「鎖定」,整個學期所有老師的超鐘點節次就不能再改(避免誤點、學期中改來改去),要改先解鎖;鎖定前提醒還有幾位標的節數不對。教師課表寫出最後修改的日期與修改人,鎖定、解鎖寫進操作紀錄。什麼時候鎖由學校決定。</td><td class="ver">v1.9.8</td></tr>
+  <tr><td>鎖定超鐘點節次</td><td>大家都標好後,教學組長按「鎖定」,整個學期所有老師的超鐘點節次就不能再改(避免誤點、學期中改來改去),要改先解鎖;鎖定前提醒還有幾位標的節數不對。教師課表寫出最後修改的日期與修改人,鎖定、解鎖寫進操作紀錄。什麼時候鎖由學校決定。學期裡還沒有人標過時不顯示「還差幾節」等提醒(v1.9.9),沒有這個慣例的學校不受影響。</td><td class="ver">v1.9.8</td></tr>
   <tr><td>班級負荷警告</td><td>某班每週配課總節數超過可排節次時警告。</td><td class="ver">v1.0</td></tr>
 </table></div>
 
@@ -354,6 +354,7 @@
   <tr><td>v1.4.12</td><td class="ver">2026-11-06</td><td>調課可以從較早的週開始找(提早請假先補課);換不了的節次寫出原因;代導半天改以「次」計</td></tr>
   <tr><td>v1.4.13</td><td class="ver">2026-11-09</td><td>修正:跑班群組在班級課表(與匯出)只顯示其中一位老師</td></tr>
   <tr><td>v1.4.14</td><td class="ver">2026-11-10</td><td>全校教師週總表:老師為欄、日期 × 節次為列,標出這週的調代課(列印與 Excel,可一次 1~4 週)</td></tr>
+  <tr><td>v1.9.9</td><td class="ver">2026-12-24</td><td>學期裡還沒人在課表上標過超鐘點節次時,不顯示「還差幾節」與相關欄位(沒這個慣例的學校不會誤會要標)</td></tr>
   <tr><td>v1.9.8</td><td class="ver">2026-12-24</td><td>鎖定超鐘點節次:組長確認後鎖定整個學期,要改先解鎖;教師課表寫出最後修改的日期與修改人</td></tr>
   <tr><td>v1.9.7</td><td class="ver">2026-12-23</td><td>課表上指定超鐘點節次:教師課表點格子標「超」,匯出教師課表加註「（超）」,超鐘點明細寫出標在哪幾節</td></tr>
   <tr><td>v1.9.6</td><td class="ver">2026-12-23</td><td>修正:回到自動排課頁會接回背景還在跑的排課;「排隊中」寫出在等什麼;排課程式沒在執行時直接提示</td></tr>

@@ -89,6 +89,8 @@ class OvertimeReport:
     grades: list[GradeOption]
     graduating: list[str]
     teachers: list[TeacherOvertime]
+    # v1.9.9:這個學期有沒有人在課表上標過超鐘點節次;沒有就不列「課表已標」等欄位
+    marks_in_use: bool = False
 
 
 @dataclass
@@ -214,6 +216,7 @@ def overtime_report(
         ))
     return OvertimeReport(
         tutoring=False, grades=grades, graduating=graduating, teachers=teachers,
+        marks_in_use=overtime_slots.in_use(db, semester_id),
     )
 
 
@@ -229,20 +232,23 @@ def build_workbook(report: OvertimeReport) -> bytes:
     wb = Workbook()
     ws_sum = wb.active
     ws_sum.title = "彙總"
+    # 課表上指定的節次(v1.9.7):學期裡有人標過才列,沒這個慣例的學校看不到這兩欄
+    marks = report.marks_in_use
     ws_sum.append([
         "教師", "應授", "已配", "超鐘點", "畢業後超鐘點", "畢業後少幾節",
-        "課表已標", "課表標在",
+        *(["課表已標", "課表標在"] if marks else []),
     ])
     for t in report.teachers:
         ws_sum.append([
             t.name, t.target, _n(t.assigned), _n(t.overtime),
             _n(t.after_graduation), _n(t.graduation_loss),
-            _n(t.marked), "、".join(t.marked_slots),
+            *([_n(t.marked), "、".join(t.marked_slots)] if marks else []),
         ])
     ws_sum.append([])
     ws_sum.append([f"畢業年級:{grad_text}"])
     ws_sum.append(["超鐘點標法:年級由高到低,同一班先標滿;單雙週的課每週算一半;不含金額"])
-    ws_sum.append(["課表已標:在「課表查詢」的教師課表上指定的超鐘點節次(只算已發布課表上還有課的格子)"])
+    if marks:
+        ws_sum.append(["課表已標:在「課表查詢」的教師課表上指定的超鐘點節次(只算已發布課表上還有課的格子)"])
 
     ws_detail = wb.create_sheet("明細")
     ws_detail.append(["教師", "班級", "科目", "每週節數", "標為超鐘點", "畢業班"])
