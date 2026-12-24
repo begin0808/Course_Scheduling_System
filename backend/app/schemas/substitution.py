@@ -132,6 +132,7 @@ class SwapOptionOut(BaseModel):
     same_class: bool
     in_block: bool = False
     blocked_reason: str = ""  # 只有 blocked 清單裡的才有:換不了的原因(v1.4.12)
+    same_group: bool = False  # 同一批班級的跑班群組(v1.9.10)
 
 
 class SwapPartnerOut(BaseModel):
@@ -153,6 +154,7 @@ class SwapOptionsOut(BaseModel):
     date_from: date
     date_to: date
     partners: list[SwapPartnerOut] = []
+    affected_group: bool = False  # 請假那節是跑班群組的課(v1.9.10)
 
 
 

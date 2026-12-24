@@ -12,6 +12,11 @@
 乙來上甲請假那節、丙來上乙原本的一節、甲回來上丙原本的一節。只限同一個班的一般課
 (一位老師上的課;跑班、單雙週組、協同教學不列),找的範圍與互調相同。
 
+**跑班群組的課**(v1.9.10,組長回報):整個年級的國英數綁成跑班群組,讓資源班學生抽離。
+這種課跟一般課互換,抽離的學生會在原班少上一科、又在資源班沒課可上;跟「同一批班級的跑班」
+互換才不影響(學生兩節都在群組裡)。所以每個選項標 `same_group`,畫面預設只列這些,
+其他節次收起來並提醒——不硬擋,組長真的要換還是可以選。
+
 **指定老師**(v1.4.21,組長回報「三角調課的清單裡找不到某位老師」):清單只列換得成的組合,
 湊不出來時組長看不出卡在哪裡;指定一位老師就逐節寫出他在每個位置為什麼不行
 (`TeacherCheck`),他的組合也不受 `MAX_TRIANGLES` 截斷。
@@ -24,7 +29,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import clock
-from app.models.assignment import AssignmentTeacher, CourseAssignment, SchedulingUnitMember
+from app.models.assignment import (
+    AssignmentTeacher,
+    CourseAssignment,
+    SchedulingUnitMember,
+    SchedulingUnitType,
+)
 from app.models.basedata import Teacher
 from app.models.leave import (
     AffectedPeriod,
@@ -282,6 +292,8 @@ class SwapOption:
     same_class: bool  # 與請假那節是同一班(真正的「同班互調」,學生只是兩科前後對換)
     in_block: bool    # 是連堂中的一節(只換這一節,其餘照常由乙上)
     blocked_reason: str = ""  # 非空 = 換不了,灰色列出原因(v1.4.12)
+    # 這一節也是跑班群組,而且群組的班級和請假那節的群組完全一樣(v1.9.10)
+    same_group: bool = False
 
 
 @dataclass
@@ -301,6 +313,8 @@ class SwapSearch:
     date_from: date
     date_to: date
     partners: list[SwapPartner] = field(default_factory=list)
+    # 請假那節是跑班群組的課(v1.9.10):畫面預設只列 same_group 的節次
+    affected_group: bool = False
 
 
 DEFAULT_WEEKS = 2
@@ -322,6 +336,10 @@ def search_window(
     base = start or on
     monday = base - timedelta(days=base.isoweekday() - 1)
     return monday, monday + timedelta(days=7 * weeks - 1)
+
+
+def _is_group(a: CourseAssignment | None) -> bool:
+    return a is not None and a.scheduling_unit.unit_type == SchedulingUnitType.group.value
 
 
 def _class_ids_of(db: Session, assignment_id: int | None) -> set[int]:
@@ -373,6 +391,10 @@ def search(
 
     checker = SwapChecker(db, affected, av)
     class_ids = _class_ids_of(db, affected.course_assignment_id)
+    affected_group = _is_group(
+        db.get(CourseAssignment, affected.course_assignment_id)
+        if affected.course_assignment_id is not None else None)
+    result.affected_group = affected_group
     same_class_ids = _same_class_teacher_ids(
         db, av.timetable.id, class_ids, exclude=checker.absent.id)
 
@@ -436,6 +458,7 @@ def search(
                         same_class=bool(entry_classes & class_ids),
                         in_block=entry.span > 1,
                         blocked_reason=reason or "",
+                        same_group=affected_group and _is_group(a) and entry_classes == class_ids,
                     ))
         sp.options.sort(key=lambda o: (not o.same_class, o.date, o.period_no))
         sp.blocked.sort(key=lambda o: (not o.same_class, o.date, o.period_no))

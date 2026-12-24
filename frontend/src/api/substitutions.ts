@@ -60,6 +60,7 @@ export interface SwapOption {
   same_class: boolean // 與請假那節同一班(同班互調)
   in_block: boolean // 連堂中的一節(只換這一節)
   blocked_reason: string // 只有 blocked 清單裡的才有:換不了的原因(v1.4.12)
+  same_group: boolean // 同一批班級的跑班群組(v1.9.10)
 }
 
 export interface SwapPartner {
@@ -76,6 +77,7 @@ export interface SwapOptions {
   date_from: string
   date_to: string
   partners: SwapPartner[]
+  affected_group: boolean // 請假那節是跑班群組的課(v1.9.10):預設只列 same_group 的節次
 }
 
 export interface AssignBody {
