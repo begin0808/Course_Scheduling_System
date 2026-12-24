@@ -33,6 +33,15 @@ describe('TimetableGrid', () => {
     expect(cell(w, 1, 2).text()).toContain('午休')
   })
 
+  it('不排課的格子有自己的名稱就顯示名稱(v1.9.11),沒有就顯示整列名稱', () => {
+    const labelled = periods.map((x) =>
+      x.weekday === 3 && x.period_no === 3 ? { ...x, label: '教學研究' } : x)
+    const w = mount(TimetableGrid, { props: { periods: labelled, entries } })
+    expect(cell(w, 3, 3).text()).toContain('教學研究')
+    expect(cell(w, 3, 3).text()).not.toContain('週三不排')
+    expect(cell(w, 1, 2).text()).toContain('午休')
+  })
+
   it('渲染格位卡片;鎖定卡顯示鎖圖示且不可拖曳', () => {
     const w = mount(TimetableGrid, { props: { periods, entries } })
     const locked = cell(w, 1, 1)

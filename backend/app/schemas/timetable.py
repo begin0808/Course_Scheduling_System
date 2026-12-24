@@ -172,6 +172,7 @@ class PublicPeriod(BaseModel):
     start_time: time | None = None
     end_time: time | None = None
     type: str
+    label: str = ""  # 不排課格子自己的名稱(v1.9.11)
 
 
 class PublicPeriodTable(BaseModel):

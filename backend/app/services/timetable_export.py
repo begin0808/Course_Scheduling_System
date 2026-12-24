@@ -264,6 +264,9 @@ def _grid_from(
             if extra is not None:
                 by_no[pno] = extra
     order = sorted(by_no)
+    # 不排課的格子自己的名稱(v1.9.11):沒有課的話印在格子裡,如週三下午「教學研究」
+    labels = {(p.weekday, p.period_no): p.label for p in periods
+              if p.label and p.type != PeriodType.regular.value}
 
     # (weekday, period_no) → 這一格的課。單雙週的格子有單週、雙週兩堂(v1.3.0)。
     # 連堂拆成每一節各一筆(v1.9.1),後面的實際上課時間也就照各自那一節算。
@@ -300,6 +303,8 @@ def _grid_from(
                 if note:
                     lines.append(note)
                 row.cells.append(Cell(lines=tuple(lines)))
+            elif (wd, pno) in labels:
+                row.cells.append(Cell(lines=(labels[(wd, pno)],)))
             else:
                 row.cells.append(Cell())
         grid.rows.append(row)

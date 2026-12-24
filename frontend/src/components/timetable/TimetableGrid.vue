@@ -252,8 +252,11 @@ function onCellDrop(w: number, p: number, ev: DragEvent) {
               </template>
               <div v-if="entryAt(w, p)!.note" class="tg-note" data-testid="tg-note">{{ entryAt(w, p)!.note }}</div>
             </div>
-            <div v-else-if="!isRegular(w, p)" class="tg-blocked-label">
-              {{ periodAt(w, p)?.name ?? '—' }}
+            <div
+              v-else-if="!isRegular(w, p)" class="tg-blocked-label"
+              :class="{ 'has-label': !!periodAt(w, p)?.label }" data-testid="tg-blocked-label"
+            >
+              {{ periodAt(w, p)?.label || periodAt(w, p)?.name || '—' }}
             </div>
             <div v-else-if="feedbackReason(w, p)" class="tg-reason" :title="feedbackReason(w, p)!">
               {{ feedbackReason(w, p) }}
@@ -294,6 +297,8 @@ function onCellDrop(w: number, p: number, ev: DragEvent) {
 .tg-cell.is-droppable { outline: 2px solid #0d7a43; outline-offset: -2px; }  /* 主色,見 src/theme.ts */
 .tg-cell.is-conflict { outline: 2px solid #d03050; outline-offset: -2px; background: rgba(208,48,80,0.06); }
 .tg-blocked-label { font-size: 12px; opacity: 0.55; text-align: center; padding-top: 14px; }
+/* 不排課格子自己的名稱(v1.9.11,如「教學研究」):比整列名稱清楚一點 */
+.tg-blocked-label.has-label { opacity: 0.85; font-weight: 600; }
 .tg-reason { font-size: 12px; color: #d03050; text-align: center; padding-top: 12px; }
 .tg-card {
   height: 100%; box-sizing: border-box; border-radius: 4px; padding: 4px 6px;

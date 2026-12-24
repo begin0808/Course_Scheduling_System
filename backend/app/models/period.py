@@ -70,5 +70,8 @@ class Period(Base):
     start_time: Mapped[time | None] = mapped_column(Time, nullable=True)
     end_time: Mapped[time | None] = mapped_column(Time, nullable=True)
     type: Mapped[str] = mapped_column(String(20), default=PeriodType.regular.value)
+    # 不排課的格子(固定用途、早自習、午休、導師時間)自己的名稱(v1.9.11),如「教學研究」「週會」。
+    # 名稱(name)是整列共用的「第五節」;這裡是單一格的用途,課表上那一格顯示它。一般課一律空白。
+    label: Mapped[str] = mapped_column(String(32), default="", server_default="")
 
     period_table: Mapped["PeriodTable"] = relationship(back_populates="periods")

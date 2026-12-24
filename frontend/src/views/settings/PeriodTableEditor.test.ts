@@ -48,3 +48,34 @@ describe('PeriodTableEditor', () => {
     expect(wrapper.text()).toContain('固定用途')
   })
 })
+
+describe('PeriodTableEditor:不排課格子的名稱(v1.9.11)', () => {
+  it('固定用途的格子有名稱欄,儲存時一起送出;一般課不送名稱', async () => {
+    const labelled = {
+      ...fakeTable,
+      periods: fakeTable.periods.map((p) => (p.id === 4 ? { ...p, label: '教學研究' } : p)),
+    }
+    const calls: { method: string; body?: unknown }[] = []
+    vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit = {}) => {
+      calls.push({ method: init.method ?? 'GET', body: init.body && JSON.parse(String(init.body)) })
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(labelled) })
+    }))
+    const router = makeRouter()
+    await router.isReady()
+    const Host = { render: () => h(NMessageProvider, () => h(PeriodTableEditor)) }
+    const wrapper = mount(Host, { global: { plugins: [router] } })
+    await flushPromises()
+
+    const inputs = wrapper.findAll('[data-testid="pt-cell-label"] input')
+    expect(inputs).toHaveLength(1)   // 只有固定用途那一格
+    expect((inputs[0].element as HTMLInputElement).value).toBe('教學研究')
+    await inputs[0].setValue('週會')
+
+    await wrapper.findAll('button').find((b) => b.text() === '儲存')!.trigger('click')
+    await flushPromises()
+    const put = calls.find((c) => c.method === 'PUT')!
+    const sent = put.body as { weekday: number; period_no: number; label: string }[]
+    expect(sent.find((p) => p.weekday === 3 && p.period_no === 2)?.label).toBe('週會')
+    expect(sent.find((p) => p.weekday === 1 && p.period_no === 1)?.label).toBe('')
+  })
+})

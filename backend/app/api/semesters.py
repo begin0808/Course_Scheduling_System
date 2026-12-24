@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.auth import require_roles
 from app.core.db import get_db
 from app.models.basedata import ClassUnit, Room, Subject, Teacher
-from app.models.period import Period, PeriodTable
+from app.models.period import Period, PeriodTable, PeriodType
 from app.models.semester import TUTORING_TERMS, Semester, sorted_semesters
 from app.models.user import Role
 from app.schemas.semester import (
@@ -280,7 +280,7 @@ def create_period_table(
             periods=[
                 Period(
                     weekday=p.weekday, period_no=p.period_no, name=p.name,
-                    start_time=p.start_time, end_time=p.end_time, type=p.type,
+                    start_time=p.start_time, end_time=p.end_time, type=p.type, label=p.label,
                 )
                 for p in source.periods
             ],
@@ -381,6 +381,8 @@ def replace_periods(
                 start_time=p.start_time,
                 end_time=p.end_time,
                 type=p.type.value,
+                # 一般課要排課,格子上顯示的是課;名稱只給不排課的格子(v1.9.11)
+                label="" if p.type == PeriodType.regular else p.label.strip(),
             )
         )
     db.commit()
