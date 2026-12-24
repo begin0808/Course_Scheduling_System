@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {
   NAlert, NButton, NCard, NCheckbox, NDivider, NEmpty, NInputNumber, NModal, NPopconfirm,
-  NRadioButton, NRadioGroup, NSelect, NSpace, NTag, NText, useMessage,
+  NRadioButton, NRadioGroup, NSelect, NSpace, NTag, NText, NTooltip, useMessage,
 } from 'naive-ui'
 import { computed, onMounted, ref } from 'vue'
 import type { ApiError } from '@/api/client'
@@ -153,6 +153,16 @@ async function exportOvertime() {
   try {
     await download(
       `/assignments/overtime/export?${overtimeQuery(sid.value, otGrad.value)}`, '超鐘點明細.xlsx')
+  } catch (e) {
+    message.error((e as Error).message)
+  }
+}
+
+// 國教署人資網的配課表(v1.9.13):欄位和官方範例檔一樣,另附「請確認」頁
+async function exportHr() {
+  if (!sid.value) return
+  try {
+    await download(`/assignments/hr-export?semester_id=${sid.value}`, '人資網配課表.xlsx')
   } catch (e) {
     message.error((e as Error).message)
   }
@@ -350,6 +360,14 @@ function blockLabel(a: Assignment): string {
           <n-button type="primary" data-testid="assignment-add" @click="openCreate">新增配課</n-button>
           <n-button data-testid="group-add" @click="openGroup">新增跑班群組</n-button>
           <n-button data-testid="alt-add" @click="openAlternate">新增單雙週組</n-button>
+          <n-tooltip>
+            <template #trigger>
+              <n-button data-testid="hr-export" @click="exportHr">匯出人資網配課表</n-button>
+            </template>
+            國教署「國民中小學教職員人力資源網」的配課表格式(只含國中、國小的班)。<br>
+            科目要對到國教署的選單,請先到「基礎資料 → 科目」確認「人資網對應」;<br>
+            檔案第二頁「請確認」會列出要自己補的地方。
+          </n-tooltip>
         </n-space>
 
         <n-card title="配課清單" size="small">

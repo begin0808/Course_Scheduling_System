@@ -113,6 +113,8 @@ def copy_semester(
                 semester_id=new.id, name=s.name, domain=s.domain,
                 required_room_type=s.required_room_type, default_block_size=s.default_block_size,
                 is_major=s.is_major,
+                hr_category=s.hr_category, hr_domain=s.hr_domain,
+                hr_subject=s.hr_subject, hr_sub_subject=s.hr_sub_subject,
             )
             db.add(ns)
             db.flush()

@@ -73,6 +73,12 @@ class Subject(Base):
     default_block_size: Mapped[int] = mapped_column(Integer, default=1)  # 預設連堂長度(1=不連堂)
     # 主科(國英數等):排課引擎的軟約束 S5 會盡量把主科排在上午
     is_major: Mapped[bool] = mapped_column(Boolean, default=False)
+    # 人資網對應(v1.9.13):匯出國教署人資網配課表用,只能是國教署選單裡的字;
+    # 空白 = 匯出時依科目名稱自動猜(見 services/hr_export.py)
+    hr_category: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    hr_domain: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    hr_subject: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    hr_sub_subject: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class Teacher(Base):

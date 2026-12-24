@@ -47,8 +47,8 @@ from app.schemas.basedata import (
 )
 from app.schemas.semester import AvailableSlot, PeriodTableOut
 from app.schemas.timetable import UnavailableHitOut
+from app.services import hr_export, timetable_check
 from app.services import period_tables as pt_service
-from app.services import timetable_check
 
 router = APIRouter(tags=["basedata"])
 
@@ -86,6 +86,42 @@ def list_subjects(
     return db.scalars(stmt.order_by(Subject.name)).all()
 
 
+def _hr_fields(body: SubjectIn) -> dict[str, str | None]:
+    """人資網對應:全部空白 = 自動猜;有填就要是國教署選單裡的一項(v1.9.13)。"""
+    vals = [
+        (v or "").strip()
+        for v in (body.hr_category, body.hr_domain, body.hr_subject, body.hr_sub_subject)
+    ]
+    if not any(vals):
+        return {"hr_category": None, "hr_domain": None, "hr_subject": None, "hr_sub_subject": None}
+    if not hr_export.is_valid_path(*vals):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "人資網對應要從國教署的選單裡選(本土語文要選到語言別)",
+        )
+    return {
+        "hr_category": vals[0], "hr_domain": vals[1], "hr_subject": vals[2],
+        "hr_sub_subject": vals[3] or None,
+    }
+
+
+@router.get("/subjects/hr-options")
+def subject_hr_options(
+    semester_id: int = Query(...),
+    db: Session = Depends(get_db),
+    _: object = Depends(viewer),
+) -> dict[str, object]:
+    """科目頁的人資網對應:國教署選單(類別→領域→科目→子科目)+ 還沒設定的科目系統猜的對應。"""
+    _require_semester(db, semester_id)
+    guesses: dict[int, str] = {}
+    for s in db.scalars(select(Subject).where(Subject.semester_id == semester_id)):
+        if hr_export.stored_mapping(s) is None:
+            g = hr_export.guess(s.name, s.domain)
+            if g:
+                guesses[s.id] = g.path
+    return {"options": hr_export.cascader_options(), "guesses": guesses}
+
+
 @router.post("/subjects", response_model=SubjectOut, status_code=status.HTTP_201_CREATED)
 def create_subject(
     body: SubjectIn,
@@ -101,6 +137,7 @@ def create_subject(
         required_room_type=body.required_room_type.value if body.required_room_type else None,
         default_block_size=body.default_block_size,
         is_major=body.is_major,
+        **_hr_fields(body),
     )
     db.add(subject)
     db.commit()
@@ -120,6 +157,8 @@ def update_subject(
     subject.required_room_type = body.required_room_type.value if body.required_room_type else None
     subject.default_block_size = body.default_block_size
     subject.is_major = body.is_major
+    for k, v in _hr_fields(body).items():
+        setattr(subject, k, v)
     db.commit()
     db.refresh(subject)
     return subject

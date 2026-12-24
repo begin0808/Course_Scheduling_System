@@ -19,7 +19,31 @@ export interface Subject {
   default_block_size: number
   /** 主科(國英數等):自動排課會盡量把主科排在上午 */
   is_major: boolean
+  /** 人資網對應(v1.9.13):國教署選單的類別/領域/科目/子科目;都空白 = 匯出時自動猜 */
+  hr_category?: string | null
+  hr_domain?: string | null
+  hr_subject?: string | null
+  hr_sub_subject?: string | null
 }
+/** 人資網對應的下拉選單(類別 → 領域 → 科目 → 子科目),value 以 | 串起整條路徑 */
+export interface HrOption {
+  label: string
+  value: string
+  children?: HrOption[]
+}
+export interface SubjectHrOptions {
+  options: HrOption[]
+  /** 還沒設定的科目,系統依名稱猜的對應(subject id → 路徑) */
+  guesses: Record<string, string>
+}
+export const HR_SEP = '|'
+/** 科目存的四個欄位 → 下拉選單的路徑;沒設定回 null */
+export function hrPath(s: Partial<Subject>): string | null {
+  if (!s.hr_category || !s.hr_domain || !s.hr_subject) return null
+  return [s.hr_category, s.hr_domain, s.hr_subject, s.hr_sub_subject].filter(Boolean).join(HR_SEP)
+}
+/** 路徑 → 畫面上顯示的文字 */
+export const hrText = (path: string) => path.split(HR_SEP).join(' ／ ')
 export interface Teacher {
   id: number
   semester_id: number
@@ -94,6 +118,8 @@ export const createSubject = (semesterId: number, body: Partial<Subject>) =>
 export const updateSubject = (id: number, body: Partial<Subject>) =>
   request<Subject>('PATCH', `/subjects/${id}`, body)
 export const deleteSubject = (id: number) => request<void>('DELETE', `/subjects/${id}`)
+export const getSubjectHrOptions = (semesterId: number) =>
+  apiGet<SubjectHrOptions>(`/subjects/hr-options?semester_id=${semesterId}`)
 
 // ── 教師 ──
 export const listTeachers = (semesterId: number, q?: string) =>
