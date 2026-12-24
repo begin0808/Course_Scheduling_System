@@ -99,6 +99,19 @@ TEMPLATE_DEFS: dict[str, dict] = {
             ("場地類型", "選填:普通教室/專科教室/實習工場/戶外", "專科教室"),
         ],
     },
+    # 已排好的課表(v1.9.12,學期中導入):一節課一列,匯成一份草稿,配課自動產生。
+    # 細節見 services/timetable_import.py
+    "timetable": {
+        "sheet": "課表",
+        "columns": [
+            ("班級", "必填,需為已建立的班名", "甲"),
+            ("星期", "必填:一～六,或數字 1～6", "一"),
+            ("節次", "必填:第幾節的數字(早自習、午休不算),或節次表上的名稱如「第一節」", "1"),
+            ("科目", "必填,需為已建立的科目", "國文"),
+            ("教師", "必填,多位以、分隔,第一位為主教", "王小明"),
+            ("場地", "選填,需為已建立的場地名稱", "自然教室"),
+        ],
+    },
 }
 
 
@@ -559,4 +572,8 @@ def run_import(
         return _import_teachers(db, semester_id, file_bytes, create_accounts, update_existing)
     if entity == "assignments":
         return _import_assignments(db, semester_id, file_bytes)
+    if entity == "timetable":
+        from app.services import timetable_import  # 避免循環匯入(它會用到本模組的讀列工具)
+
+        return timetable_import.import_timetable(db, semester_id, file_bytes)
     raise ValueError(f"未知的匯入類型:{entity}")

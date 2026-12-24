@@ -24,6 +24,7 @@ const result = ref<ImportResult | null>(null)
 const accountsShow = ref(false)
 
 const isTeacher = computed(() => entity.value === 'teachers')
+const isTimetable = computed(() => entity.value === 'timetable')
 
 async function onDownload() {
   try {
@@ -54,9 +55,11 @@ async function onUpload() {
     result.value = r
     if (r.accounts?.length) accountsShow.value = true
     if (r.errors.length === 0) {
-      message.success(r.updated
-        ? `成功新增 ${r.imported} 筆、更新 ${r.updated} 筆`
-        : `成功匯入 ${r.imported} 筆`)
+      message.success(isTimetable.value
+        ? `排入 ${r.imported} 節課`
+        : r.updated
+          ? `成功新增 ${r.imported} 筆、更新 ${r.updated} 筆`
+          : `成功匯入 ${r.imported} 筆`)
       emit('imported')
     } else {
       message.error('匯入未完成,請修正錯誤後重試')
@@ -88,6 +91,13 @@ async function onUpload() {
     <n-space vertical>
       <n-text strong>② 下載範本</n-text>
       <n-button @click="onDownload">下載「{{ ENTITY_LABELS[entity] }}」範本</n-button>
+      <n-alert v-if="isTimetable" type="default" :show-icon="false" data-testid="import-timetable-hint">
+        學期中才開始用系統、課表已經排好時使用。先匯入科目、教師、班級(場地在「場地」頁建立),
+        再把原本的課表整理成一節一列:班級、星期、節次、科目、教師。節次填第幾節的數字(早自習、午休不算)
+        或節次表上的名稱都可以。<br>
+        匯入後會建立一份新的草稿、課全部鎖定,配課自動產生;同一班同一節有兩筆以上(跑班、分組)
+        會先略過並列出來。到「排課工作台」檢查沒問題再發布。
+      </n-alert>
     </n-space>
 
     <n-space vertical>
@@ -114,6 +124,7 @@ async function onUpload() {
       <template v-if="result.updated">
         新增 {{ result.imported }} 筆、更新 {{ result.updated }} 筆。
       </template>
+      <template v-else-if="isTimetable">排入 {{ result.imported }} 節課,詳細情形見下方說明。</template>
       <template v-else>成功匯入 {{ result.imported }} 筆資料。</template>
       <template v-if="result.accounts?.length">
         建立了 {{ result.accounts.length }} 個登入帳號,
