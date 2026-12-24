@@ -1,6 +1,7 @@
 // Excel 匯入 API:範本下載、上傳匯入。
 
-export type ImportEntity = 'subjects' | 'teachers' | 'classes' | 'assignments'
+/** timetable:已排好的課表,一節一列,學期中導入用(v1.9.12) */
+export type ImportEntity = 'subjects' | 'teachers' | 'classes' | 'assignments' | 'timetable'
 
 export interface ImportResult {
   imported: number
@@ -17,6 +18,7 @@ export const ENTITY_LABELS: Record<ImportEntity, string> = {
   teachers: '教師',
   classes: '班級',
   assignments: '配課',
+  timetable: '課表',
 }
 
 /** 下載範本檔並觸發瀏覽器儲存。 */

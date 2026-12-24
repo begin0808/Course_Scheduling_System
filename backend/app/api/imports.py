@@ -13,11 +13,11 @@ router = APIRouter(tags=["import"])
 
 editor = require_roles(Role.scheduler)
 
-VALID_ENTITIES = {"subjects", "teachers", "classes", "assignments"}
+VALID_ENTITIES = {"subjects", "teachers", "classes", "assignments", "timetable"}
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 _FILENAMES = {
     "subjects": "subjects", "teachers": "teachers",
-    "classes": "classes", "assignments": "assignments",
+    "classes": "classes", "assignments": "assignments", "timetable": "timetable",
 }
 
 
