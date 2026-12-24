@@ -147,6 +147,41 @@ describe('調代課處理:調課', () => {
     expect(first().find('[data-testid="sub-swap-more"]').exists()).toBe(false)
   })
 
+  it('跑班群組的課:先只列同一批班級的跑班,其他節次收起來並提醒(v1.9.10)', async () => {
+    const grouped = {
+      ...swapOptions,
+      affected_group: true,
+      partners: [{
+        ...swapOptions.partners[0],
+        options: swapOptions.partners[0].options.map((o, i) => ({ ...o, same_group: i === 1 })),
+      }],
+    }
+    const calls = stubFetch(leave, [], [], { '/swap-options': { status: 200, body: grouped } })
+    const wrapper = mount({ render: () => h(NMessageProvider, NO_AUTO_CLOSE, () => h(Substitutions)) })
+    await flushPromises()
+    await wrapper.find('[data-testid="sub-handle"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-testid="sub-swap"]').trigger('click')
+    await flushPromises()
+    expect(calls.some((c) => c.url.includes('/swap-options'))).toBe(true)
+    expect(wrapper.find('[data-testid="sub-swap-group-note"]').exists()).toBe(true)
+    const first = () => wrapper.findAll('[data-testid="sub-swap-partner"]')[0]
+    let opts = first().findAll('[data-testid="sub-swap-option"]')
+    expect(opts).toHaveLength(1)
+    expect(opts[0].text()).toContain('702 自然')   // 同一批班級的跑班
+    expect(first().text()).toContain('也列出其他 1 個節次(跟一般課互換')
+
+    await first().find('[data-testid="sub-swap-more"]').trigger('click')
+    await flushPromises()
+    opts = first().findAll('[data-testid="sub-swap-option"]')
+    expect(opts).toHaveLength(2)
+  })
+
+  it('一般課不顯示跑班提醒', async () => {
+    const { wrapper } = await openSwap()
+    expect(wrapper.find('[data-testid="sub-swap-group-note"]').exists()).toBe(false)
+  })
+
   it('預設找兩週,放寬週數後重新查詢', async () => {
     const { wrapper, calls } = await openSwap()
     const swapCalls = () => calls.filter((c) => c.url.includes('/swap-options'))

@@ -392,3 +392,75 @@ test('調代課處理:調課列出可對調節次,點選後成立並上看板', 
 
   await deleteSemesterByYearTerm(page, YEAR, 1)
 })
+
+// v1.9.10 組長回報:整個年級的國英數綁成跑班群組讓資源班抽離,跟一般課互換會影響抽離的學生
+test('調代課處理:跑班群組的課調課時,先只列同一批班級的跑班節次', async ({ page }) => {
+  test.setTimeout(120_000)
+  const YEAR = 193
+  await login(page)
+  await page.request.patch('/api/wizard/state', { data: { completed: true } })
+  await deleteSemesterByYearTerm(page, YEAR, 1)
+  try {
+    const sid = (await post(page, '/api/semesters', {
+      academic_year: YEAR, term: 1, template_key: 'junior_high',
+      start_date: SEM_START, end_date: SEM_END,
+    })).id
+    const subject = async (name: string) =>
+      (await post(page, `/api/subjects?semester_id=${sid}`, { name })).id
+    const T: Record<string, number> = {}
+    for (const name of ['王師', '陳師']) {
+      T[name] = (await post(page, `/api/teachers?semester_id=${sid}`,
+        { name, base_periods: 20, subject_ids: [] })).id
+    }
+    const classes: Record<string, number> = {}
+    for (const name of ['701', '702', '資源班']) {
+      classes[name] = (await post(page, `/api/class-units?semester_id=${sid}`,
+        { grade: 7, name, track: 'junior_high' })).id
+    }
+    const periods = (await (await page.request.get(
+      `/api/class-units/${classes['701']}/period-table`)).json()).periods
+      .filter((p: { type: string }) => p.type === 'regular')
+    const slot = (weekday: number, idx: number) =>
+      periods.filter((p: { weekday: number }) => p.weekday === weekday)[idx].period_no
+    const tt = (await post(page, `/api/timetables?semester_id=${sid}`, { name: '草稿A' })).id
+    const all = ['701', '702', '資源班'].map((c) => classes[c])
+    const zh = (await post(page, `/api/scheduling-units?semester_id=${sid}`,
+      { name: '七年級國文', class_ids: all })).id
+    const ma = (await post(page, `/api/scheduling-units?semester_id=${sid}`,
+      { name: '七年級數學', class_ids: all })).id
+    const put = async (body: object, weekday: number, idx: number) => {
+      const a = await post(page, `/api/assignments?semester_id=${sid}`,
+        { periods_per_week: 1, block_rules: [], ...body })
+      await page.request.post(`/api/timetables/${tt}/entries`, {
+        data: { course_assignment_id: a.id, weekday, period_no: slot(weekday, idx), span: 1 },
+      })
+    }
+    await put({ scheduling_unit_id: zh, subject_id: await subject('國文A'),
+      teachers: [{ teacher_id: T['王師'] }] }, 3, 0)          // 被請假:週三第一節
+    await put({ scheduling_unit_id: ma, subject_id: await subject('數學A'),
+      teachers: [{ teacher_id: T['陳師'] }] }, 4, 1)          // 同一批班級的跑班
+    await put({ class_id: classes['701'], subject_id: await subject('自然'),
+      teachers: [{ teacher_id: T['陳師'] }] }, 4, 2)          // 一般課
+    await page.request.post(`/api/timetables/${tt}/publish?force=true`)
+    await post(page, `/api/leaves?semester_id=${sid}`, {
+      teacher_id: T['王師'], leave_type: 'personal', start_date: WED, end_date: WED,
+    })
+
+    await page.goto('/substitutions')
+    await selectSemester(page, YEAR)
+    await page.getByTestId('sub-handle').first().click()
+    await page.getByTestId('sub-swap').click()
+    const swapPanel = page.getByTestId('sub-swap-panel')
+    await expect(swapPanel.getByTestId('sub-swap-group-note')).toContainText('同一批班級的跑班')
+    const partner = swapPanel.getByTestId('sub-swap-partner').filter({ hasText: '陳師' })
+    const options = partner.getByTestId('sub-swap-option')
+    await expect(options.first()).toContainText('數學A')
+    await expect(partner).not.toContainText('701 自然')
+    await expect(partner.getByTestId('sub-swap-more')).toContainText('跟一般課互換')
+    await page.screenshot({ path: `${SHOTS}/sub-swap-group.png` })
+    await partner.getByTestId('sub-swap-more').click()
+    await expect(partner).toContainText('701 自然')
+  } finally {
+    await deleteSemesterByYearTerm(page, YEAR, 1)
+  }
+})

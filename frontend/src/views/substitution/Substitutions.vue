@@ -159,8 +159,16 @@ function resetSwap() {
   loadError.value = ''
 }
 
-/** 這位老師目前要顯示的節次:有同班的就先只列同班,其他班等組長展開 */
+/**
+ * 這位老師目前要顯示的節次:有同班的就先只列同班,其他班等組長展開。
+ * 請假那節是跑班群組的課(v1.9.10):先只列同一批班級的跑班——跟一般課互換,
+ * 群組裡其他班的學生(例如資源班抽離)會受影響;不硬擋,展開後還是可以選。
+ */
 function visibleOptions(partner: SwapPartner): SwapOption[] {
+  if (swap.value?.affected_group) {
+    if (swapExpanded.value.has(partner.teacher_id)) return partner.options
+    return partner.options.filter((o) => o.same_group)
+  }
   const same = partner.options.filter((o) => o.same_class)
   if (!same.length || swapExpanded.value.has(partner.teacher_id)) return partner.options
   return same
@@ -1213,6 +1221,13 @@ function candidateTagType(c: Candidate): string {
                     </template>
                     <template v-else-if="swapMode === 'pair' && swap">
                       <n-alert
+                        v-if="swap.affected_group && swap.partners.length" type="info"
+                        :bordered="false" :show-icon="false" data-testid="sub-swap-group-note"
+                      >
+                        這節是跑班群組的課,先只列出<strong>同一批班級的跑班</strong>節次:兩節的學生都在群組裡,
+                        互換後不影響抽離(例如資源班)或分組。跟一般課互換,群組裡其他班的學生會受影響。
+                      </n-alert>
+                      <n-alert
                         v-if="!swap.partners.length" type="info" :bordered="false"
                         data-testid="sub-swap-empty"
                       >
@@ -1237,10 +1252,18 @@ function candidateTagType(c: Candidate): string {
                           這段期間找不到雙方都有空的節次,可試著放寬週數、改從其他週開始找,或改用上方的「三角調課」
                         </n-text>
                         <n-space v-else size="small" class="swap-note">
+                          <n-text
+                            v-if="!visibleOptions(partner).length" depth="3"
+                            data-testid="sub-swap-no-group"
+                          >
+                            沒有同一批班級的跑班節次可以換
+                          </n-text>
                           <n-button
                             v-for="opt in visibleOptions(partner)"
                             :key="`${opt.entry_id}-${opt.date}-${opt.period_no}`"
-                            size="small" :type="opt.same_class ? 'primary' : 'default'" ghost
+                            size="small"
+                            :type="(swap.affected_group ? opt.same_group : opt.same_class) ? 'primary' : 'default'"
+                            ghost
                             data-testid="sub-swap-option" @click="assignSwap(l, p, partner, opt)"
                           >
                             {{ shortDate(opt.date) }} {{ opt.period_name }} ·
@@ -1251,7 +1274,9 @@ function candidateTagType(c: Candidate): string {
                             v-if="hiddenCount(partner)" size="small" text type="primary"
                             data-testid="sub-swap-more" @click="expandPartner(partner)"
                           >
-                            顯示其他班級的 {{ hiddenCount(partner) }} 個節次
+                            {{ swap.affected_group
+                              ? `也列出其他 ${hiddenCount(partner)} 個節次(跟一般課互換,群組裡其他班的學生會受影響)`
+                              : `顯示其他班級的 ${hiddenCount(partner)} 個節次` }}
                           </n-button>
                         </n-space>
                         <!-- 換不了的節次(v1.4.12):組長看得出某一節為什麼不能選 -->
