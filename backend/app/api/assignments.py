@@ -35,6 +35,7 @@ from app.schemas.assignment import (
     TeacherLoad,
 )
 from app.services import assignments as svc
+from app.services import hr_export
 from app.services import overtime as overtime_service
 
 router = APIRouter(tags=["assignments"])
@@ -183,6 +184,26 @@ def export_overtime(
         headers={
             "Content-Disposition":
                 f"attachment; filename=\"overtime.xlsx\"; filename*=UTF-8''{filename}",
+        },
+    )
+
+
+@router.get("/assignments/hr-export")
+def export_hr_assignments(
+    semester_id: int = Query(...),
+    db: Session = Depends(get_db),
+    _: object = Depends(viewer),
+) -> Response:
+    """國教署人資網的配課表(v1.9.13):欄位和官方範例檔一樣,另附「請確認」頁。"""
+    semester = _require_semester(db, semester_id)
+    content = hr_export.build_workbook(hr_export.build_export(db, semester_id))
+    filename = quote(f"人資網配課表-{semester.label}.xlsx")
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition":
+                f"attachment; filename=\"hr-assignments.xlsx\"; filename*=UTF-8''{filename}",
         },
     )
 

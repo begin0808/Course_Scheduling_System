@@ -31,6 +31,11 @@ class SubjectIn(BaseModel):
     required_room_type: RoomType | None = None
     default_block_size: int = Field(default=1, ge=1, le=8)
     is_major: bool = False  # 主科(排課引擎 S5:盡量排上午)
+    # 人資網對應(v1.9.13):類別、領域、科目、子科目;全部空白 = 匯出時自動猜
+    hr_category: str | None = Field(default=None, max_length=32)
+    hr_domain: str | None = Field(default=None, max_length=64)
+    hr_subject: str | None = Field(default=None, max_length=64)
+    hr_sub_subject: str | None = Field(default=None, max_length=64)
 
 
 class SubjectOut(SubjectIn):

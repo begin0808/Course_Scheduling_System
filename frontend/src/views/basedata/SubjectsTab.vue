@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import {
-  NButton, NCheckbox, NInput, NInputNumber, NModal, NPopconfirm, NSelect, NSpace, NTag, NText,
-  useMessage,
+  NButton, NCascader, NCheckbox, NInput, NInputNumber, NModal, NPopconfirm, NSelect, NSpace, NTag,
+  NText, useMessage,
 } from 'naive-ui'
 import { onMounted, ref } from 'vue'
 import type { ApiError } from '@/api/client'
 import {
-  ROOM_TYPE_LABELS, createSubject, deleteSubject, listSubjects, updateSubject,
+  HR_SEP, ROOM_TYPE_LABELS, createSubject, deleteSubject, getSubjectHrOptions, hrPath, hrText,
+  listSubjects, updateSubject,
 } from '@/api/basedata'
-import type { RoomType, Subject } from '@/api/basedata'
+import type { HrOption, RoomType, Subject } from '@/api/basedata'
 
 const props = defineProps<{ semesterId: number }>()
 const message = useMessage()
@@ -20,8 +21,45 @@ const roomTypeOptions = (Object.keys(ROOM_TYPE_LABELS) as RoomType[]).map((t) =>
   label: ROOM_TYPE_LABELS[t], value: t,
 }))
 
+// 人資網對應(v1.9.13):國教署選單 + 還沒設定的科目系統猜的對應
+const hrOptions = ref<HrOption[]>([])
+const hrGuesses = ref<Record<string, string>>({})
+
+async function loadHr() {
+  try {
+    const r = await getSubjectHrOptions(props.semesterId)
+    hrOptions.value = Array.isArray(r?.options) ? r.options : []
+    hrGuesses.value = r?.guesses && !Array.isArray(r.guesses) ? r.guesses : {}
+  } catch {
+    hrOptions.value = []
+    hrGuesses.value = {}
+  }
+}
+
+/** 路徑是不是選到底了(本土語文要選到語言別才算) */
+function isLeaf(path: string): boolean {
+  let level: HrOption[] | undefined = hrOptions.value
+  let node: HrOption | undefined
+  const parts = path.split(HR_SEP)
+  for (let i = 1; i <= parts.length; i++) {
+    node = level?.find((o) => o.value === parts.slice(0, i).join(HR_SEP))
+    if (!node) return false
+    level = node.children
+  }
+  return !!node && !node.children?.length
+}
+
+/** 表格顯示:自己設定的 → 黑字;系統猜的 → 加「自動」標籤;猜到一半(本土語文)→ 提醒選語言別 */
+function hrCell(s: Subject): { text: string, auto: boolean, partial: boolean } | null {
+  const stored = hrPath(s)
+  if (stored) return { text: hrText(stored), auto: false, partial: false }
+  const g = hrGuesses.value[String(s.id)]
+  return g ? { text: hrText(g), auto: true, partial: !isLeaf(g) } : null
+}
+
 async function reload() {
   items.value = await listSubjects(props.semesterId, search.value || undefined)
+  await loadHr()
 }
 onMounted(reload)
 
@@ -33,21 +71,36 @@ const form = ref<{
   required_room_type: RoomType | null
   default_block_size: number
   is_major: boolean
-}>({ name: '', domain: '', required_room_type: null, default_block_size: 1, is_major: false })
+  hr: string | null
+}>({ name: '', domain: '', required_room_type: null, default_block_size: 1, is_major: false, hr: null })
+/** 對話框裡的人資網對應是系統猜的(還沒存過) */
+const hrIsGuess = ref(false)
 
 function openCreate() {
   editingId.value = null
-  form.value = { name: '', domain: '', required_room_type: null, default_block_size: 1, is_major: false }
+  form.value = {
+    name: '', domain: '', required_room_type: null, default_block_size: 1, is_major: false, hr: null,
+  }
+  hrIsGuess.value = false
   show.value = true
 }
 function openEdit(s: Subject) {
   editingId.value = s.id
+  const stored = hrPath(s)
+  // 猜到一半的(本土語文還沒選語言別)不預先帶入,免得改別的欄位也存不了
+  const raw = hrGuesses.value[String(s.id)] ?? null
+  const guess = raw && isLeaf(raw) ? raw : null
   form.value = {
     name: s.name, domain: s.domain ?? '',
     required_room_type: s.required_room_type, default_block_size: s.default_block_size,
-    is_major: s.is_major,
+    is_major: s.is_major, hr: stored ?? guess,
   }
+  hrIsGuess.value = !stored && !!guess
   show.value = true
+}
+function onHrChange(v: string | null) {
+  form.value.hr = v
+  hrIsGuess.value = false
 }
 
 async function save() {
@@ -55,12 +108,17 @@ async function save() {
     message.warning('請輸入科目名稱')
     return
   }
+  const [hrCat, hrDom, hrSubj, hrSub] = form.value.hr ? form.value.hr.split(HR_SEP) : []
   const body = {
     name: form.value.name,
     domain: form.value.domain || null,
     required_room_type: form.value.required_room_type,
     default_block_size: form.value.default_block_size,
     is_major: form.value.is_major,
+    hr_category: hrCat ?? null,
+    hr_domain: hrDom ?? null,
+    hr_subject: hrSubj ?? null,
+    hr_sub_subject: hrSub ?? null,
   }
   try {
     if (editingId.value) await updateSubject(editingId.value, body)
@@ -93,7 +151,10 @@ async function remove(s: Subject) {
 
     <table class="data-table">
       <thead>
-        <tr><th>名稱</th><th>領域/群別</th><th>需要場地</th><th>預設連堂</th><th>主科</th><th>操作</th></tr>
+        <tr>
+          <th>名稱</th><th>領域/群別</th><th>需要場地</th><th>預設連堂</th><th>主科</th>
+          <th>人資網對應</th><th>操作</th>
+        </tr>
       </thead>
       <tbody>
         <tr v-for="s in items" :key="s.id">
@@ -103,6 +164,16 @@ async function remove(s: Subject) {
           <td>{{ s.default_block_size > 1 ? `${s.default_block_size} 連堂` : '一般' }}</td>
           <td>
             <n-tag v-if="s.is_major" size="small" type="info" :data-testid="`sub-major-${s.name}`">主科</n-tag>
+            <span v-else>—</span>
+          </td>
+          <td :data-testid="`sub-hr-${s.name}`">
+            <template v-if="hrCell(s)">
+              <n-text :depth="hrCell(s)!.auto ? 3 : 1">{{ hrCell(s)!.text }}</n-text>
+              <n-tag v-if="hrCell(s)!.partial" size="tiny" type="warning" :bordered="false" style="margin-left: 4px">
+                要選語言別
+              </n-tag>
+              <n-tag v-else-if="hrCell(s)!.auto" size="tiny" :bordered="false" style="margin-left: 4px">自動</n-tag>
+            </template>
             <span v-else>—</span>
           </td>
           <td>
@@ -115,11 +186,11 @@ async function remove(s: Subject) {
             </n-space>
           </td>
         </tr>
-        <tr v-if="items.length === 0"><td colspan="6"><n-text depth="3">尚無科目</n-text></td></tr>
+        <tr v-if="items.length === 0"><td colspan="7"><n-text depth="3">尚無科目</n-text></td></tr>
       </tbody>
     </table>
 
-    <n-modal v-model:show="show" preset="card" :title="editingId ? '編輯科目' : '新增科目'" style="max-width: 420px">
+    <n-modal v-model:show="show" preset="card" :title="editingId ? '編輯科目' : '新增科目'" style="max-width: 460px">
       <n-space vertical>
         <n-text>名稱</n-text>
         <n-input v-model:value="form.name" data-testid="sub-name" placeholder="如:數學" />
@@ -132,6 +203,15 @@ async function remove(s: Subject) {
         <n-checkbox v-model:checked="form.is_major" data-testid="sub-is-major">
           主科(自動排課會盡量排在上午)
         </n-checkbox>
+        <n-text>人資網對應(選填,匯出國教署人資網配課表用)</n-text>
+        <n-cascader
+          :value="form.hr" :options="hrOptions" check-strategy="child" filterable clearable
+          :show-path="true" separator=" ／ " placeholder="類別 ／ 領域 ／ 科目(本土語文要選到語言別)"
+          data-testid="sub-hr" @update:value="onHrChange"
+        />
+        <n-text v-if="hrIsGuess" depth="3" style="font-size: 12px" data-testid="sub-hr-guess">
+          這是系統依科目名稱自動對應的,按「儲存」就會記下來;不對的話請重選。
+        </n-text>
         <n-button type="primary" data-testid="sub-save" @click="save">儲存</n-button>
       </n-space>
     </n-modal>
