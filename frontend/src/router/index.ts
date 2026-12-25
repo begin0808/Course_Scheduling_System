@@ -233,7 +233,11 @@ router.beforeEach(async (to) => {
 
   // 首次登入引導:教學組長/管理員在尚未完成初始設定時,自動進入精靈(精靈內可略過)
   const canSetup = auth.hasRole('scheduler') || auth.hasRole('admin')
-  if (canSetup && to.name !== 'wizard' && !AUTH_PAGES.has(to.name as string)) {
+  // 節次表編輯器除外:精靈「節次表」那一步的按鈕就是要開它,一併導回的話按了會沒反應
+  if (
+    canSetup && to.name !== 'wizard' && to.name !== 'period-table-editor'
+    && !AUTH_PAGES.has(to.name as string)
+  ) {
     const wizard = useWizardStore()
     if (!wizard.loaded) await wizard.fetch()
     if (wizard.state && !wizard.state.completed) {
