@@ -152,6 +152,22 @@ test('調代課處理:推薦同科優先、過濾有課者,指派後標記已確
   // 假單標題列也能一次印齊
   await expect(page.getByTestId('sub-print-leave-sub')).toContainText('1 節')
 
+  // 假單調代課總表(v1.9.14):一張假單一張,寫出處置、接手老師、計費方式
+  const [summary] = await Promise.all([
+    page.waitForEvent('popup'),
+    page.getByTestId('sub-print-summary').first().click(),
+  ])
+  await expect(summary.getByTestId('summary-teacher')).toHaveText('王師')
+  await expect(summary.getByTestId('summary-info')).toContainText('病假')
+  await expect(summary.getByTestId('summary-count')).toContainText('代課 1 節')
+  const row = summary.getByTestId('summary-row').first()
+  await expect(row).toContainText('國文')
+  await expect(row).toContainText('代課')
+  await expect(row).toContainText('陳師')
+  await expect(row).toContainText('公費代課')
+  await summary.screenshot({ path: `${SHOTS}/sub-10-leave-summary.png`, fullPage: true })
+  await summary.close()
+
   // 調代課紀錄頁:代課單批次列印
   await page.goto('/substitution-log')
   await selectSemester(page, YEAR)

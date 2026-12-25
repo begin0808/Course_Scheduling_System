@@ -8,7 +8,9 @@ import { computed, onMounted, ref } from 'vue'
 import type { ApiError } from '@/api/client'
 import { assignCover, clearCover, getCoverOptions, openCoverSlips } from '@/api/homeroomCovers'
 import type { CoverOption } from '@/api/homeroomCovers'
-import { cancelLeave, createSwapRequest, getDayPeriods, listLeaves } from '@/api/leaves'
+import {
+  cancelLeave, createSwapRequest, getDayPeriods, listLeaves, openLeaveSummary,
+} from '@/api/leaves'
 import type { AffectedPeriod, DayPeriod, HomeroomCover, LeaveRequest } from '@/api/leaves'
 import { listSemesters, defaultSemester, todayIso } from '@/api/semesters'
 import type { SemesterPick } from '@/api/semesters'
@@ -865,6 +867,12 @@ function candidateTagType(c: Candidate): string {
                 @click="openBilling(l, null)"
               >
                 修改計費方式({{ substituteOnlyIds(l).length }} 節)
+              </n-button>
+              <n-button
+                v-if="l.affected_periods.length || l.homeroom_covers.length" size="small"
+                data-testid="sub-print-summary" @click="openLeaveSummary(l.id)"
+              >
+                列印總表
               </n-button>
               <n-button
                 v-if="swapIds(l).length" size="small" data-testid="sub-print-leave"

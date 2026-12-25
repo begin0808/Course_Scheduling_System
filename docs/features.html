@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="排課與調代課系統 v1.9.13 的完整功能清單:基礎資料、配課、手動與自動排課、發布查詢、調代課、匯出、系統管理與部署,以及目前的限制與規劃中的功能。">
+<meta name="description" content="排課與調代課系統 v1.9.14 的完整功能清單:基礎資料、配課、手動與自動排課、發布查詢、調代課、匯出、系統管理與部署,以及目前的限制與規劃中的功能。">
 <title>功能總覽 · 排課與調代課系統</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>📋</text></svg>">
 <style>
@@ -90,7 +90,7 @@
 <header>
   <div class="eyebrow">FEATURE OVERVIEW</div>
   <h1>排課與調代課系統 · 功能總覽</h1>
-  <p class="lead">目前最新版 <b>v1.9.13</b>(2026-12-24)已經具備的全部功能,依「一個學期的工作流程」整理。每項功能的操作步驟請見<a href="index.html">教學組長操作手冊</a>;各版變更細節見 <a href="https://github.com/begin0808/Course_Scheduling_System/blob/main/CHANGELOG.md">CHANGELOG</a>。遇到問題或有建議,歡迎<a href="#feedback">加入 LINE 社群、寫信或到 GitHub Issues 回報</a>。</p>
+  <p class="lead">目前最新版 <b>v1.9.14</b>(2026-12-25)已經具備的全部功能,依「一個學期的工作流程」整理。每項功能的操作步驟請見<a href="index.html">教學組長操作手冊</a>;各版變更細節見 <a href="https://github.com/begin0808/Course_Scheduling_System/blob/main/CHANGELOG.md">CHANGELOG</a>。遇到問題或有建議,歡迎<a href="#feedback">加入 LINE 社群、寫信或到 GitHub Issues 回報</a>。</p>
   <div class="meta">
     <span class="chip">單校自架 · 資料不出校</span>
     <span class="chip">開源免費(AGPL-3.0)</span>
@@ -243,6 +243,7 @@
   <tr><td>調代課紀錄</td><td>依教師、日期區間、假別篩選;查一位老師時,他「缺的課」和「代的課」都會出現。</td><td class="ver">v1.0</td></tr>
   <tr><td>調課通知單</td><td>照學校紙本格式的教師單與班級單(A4 直式週課表),可印一節、一張假單或篩選出的一週;跨週調課印成兩頁。</td><td class="ver">v1.2.2</td></tr>
   <tr><td>代課通知單</td><td>教師單與班級單(含計費方式),併班標「[併]」;同一位代課老師多節合併成一張。</td><td class="ver">v1.2.5</td></tr>
+  <tr><td>假單調代課總表</td><td>一張假單印一張 A4 給教務處留存:受影響的每一節、處置方式、代課或調課老師、補課日期與節次、代課計費方式與代導安排;請好幾天的假也在同一張。</td><td class="ver">v1.9.14</td></tr>
 </table></div>
 
 <h2 id="stats"><span class="no">09</span>代課鐘點統計</h2>
@@ -359,6 +360,7 @@
   <tr><td>v1.4.12</td><td class="ver">2026-11-06</td><td>調課可以從較早的週開始找(提早請假先補課);換不了的節次寫出原因;代導半天改以「次」計</td></tr>
   <tr><td>v1.4.13</td><td class="ver">2026-11-09</td><td>修正:跑班群組在班級課表(與匯出)只顯示其中一位老師</td></tr>
   <tr><td>v1.4.14</td><td class="ver">2026-11-10</td><td>全校教師週總表:老師為欄、日期 × 節次為列,標出這週的調代課(列印與 Excel,可一次 1~4 週)</td></tr>
+  <tr><td>v1.9.14</td><td class="ver">2026-12-25</td><td>假單調代課總表:一張假單一張 A4,列出每一節的處置、接手老師、補課日期節次與代課計費方式</td></tr>
   <tr><td>v1.9.13</td><td class="ver">2026-12-24</td><td>匯出國教署人資網配課表:欄位和官方範例檔一樣,科目自動對應國教署選單、可手動改;第二頁「請確認」列出要自己補的地方</td></tr>
   <tr><td>v1.9.12</td><td class="ver">2026-12-24</td><td>匯入已排好的課表(學期中導入):一節一列的 Excel,匯成鎖定的草稿、配課自動產生;跑班與撞堂的節次列出來</td></tr>
   <tr><td>v1.9.11</td><td class="ver">2026-12-24</td><td>固定用途的格子可以自己填名稱(如「教學研究」),課表查詢、排課工作台與列印、匯出都顯示</td></tr>

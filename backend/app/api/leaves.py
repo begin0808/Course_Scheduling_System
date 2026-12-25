@@ -33,11 +33,13 @@ from app.schemas.leave import (
     LeaveCancelled,
     LeaveRequestIn,
     LeaveRequestOut,
+    LeaveSummaryOut,
     LeaveUpdateIn,
     SkippedPeriodOut,
     SwapRequestIn,
 )
 from app.services import leaves as leave_service
+from app.services import settings as app_settings
 from app.services.teachers import current_teacher
 
 router = APIRouter(tags=["leaves"])
@@ -223,6 +225,20 @@ def _get_leave(db: Session, leave_id: int, user: User) -> LeaveRequest:
 @router.get("/leaves/{leave_id}", response_model=LeaveRequestOut)
 def get_leave(leave_id: int, db: Session = Depends(get_db), user: User = Depends(get_active_user)):
     return _serialize(_get_leave(db, leave_id, user))
+
+
+@router.get("/leaves/{leave_id}/summary", response_model=LeaveSummaryOut)
+def leave_summary(
+    leave_id: int, db: Session = Depends(get_db), user: User = Depends(get_active_user),
+):
+    """假單調代課總表(v1.9.14):校名、學期加上整張假單(受影響的節次與代導)。"""
+    leave = _get_leave(db, leave_id, user)
+    sem = db.get(Semester, leave.semester_id)
+    return LeaveSummaryOut(
+        school_name=app_settings.school_name(db),
+        semester_label=sem.label if sem is not None else "",
+        leave=_serialize(leave),
+    )
 
 
 @router.patch("/leaves/{leave_id}", response_model=LeaveRequestOut)

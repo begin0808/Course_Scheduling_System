@@ -50,6 +50,12 @@ const routes = [
     component: () => import('@/views/substitution/PatrolPrint.vue'),
   },
   {
+    // 假單調代課總表列印頁(v1.9.14):一張假單一張 A4,不套側邊欄
+    path: '/leave-summary/print',
+    name: 'leave-summary-print',
+    component: () => import('@/views/substitution/LeaveSummaryPrint.vue'),
+  },
+  {
     // 全校教師週總表列印頁(v1.4.14,A3 橫式),不套側邊欄
     path: '/teacher-week/print',
     name: 'teacher-week-print',
