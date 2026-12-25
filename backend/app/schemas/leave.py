@@ -131,6 +131,14 @@ class LeaveRequestOut(BaseModel):
     skipped: list[SkippedPeriodOut] = []
 
 
+class LeaveSummaryOut(BaseModel):
+    """假單調代課總表(v1.9.14):一張假單印一張 A4,給教務處留存。"""
+
+    school_name: str
+    semester_label: str
+    leave: LeaveRequestOut
+
+
 class LeaveCancelled(BaseModel):
     id: int
     status: str

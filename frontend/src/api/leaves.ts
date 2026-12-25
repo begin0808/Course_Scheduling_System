@@ -93,6 +93,20 @@ export interface NewLeave {
 
 export const listLeaveTypes = (): Promise<Record<string, string>> => apiGet('/leave-types')
 
+/** 假單調代課總表(v1.9.14):一張假單一張 A4,給教務處留存 */
+export interface LeaveSummary {
+  school_name: string
+  semester_label: string
+  leave: LeaveRequest
+}
+
+export const getLeaveSummary = (leaveId: number): Promise<LeaveSummary> =>
+  apiGet(`/leaves/${leaveId}/summary`)
+
+export function openLeaveSummary(leaveId: number): void {
+  window.open(`/leave-summary/print?leave_id=${leaveId}`, '_blank')
+}
+
 export const listLeaves = (semesterId: number): Promise<LeaveRequest[]> =>
   apiGet(`/leaves?semester_id=${semesterId}`)
 
