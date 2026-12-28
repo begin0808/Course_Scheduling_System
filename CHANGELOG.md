@@ -8,6 +8,20 @@
 
 ## [Unreleased]
 
+## [1.9.16] — 2026-12-28
+
+維護版,功能與畫面都沒有改變。送公共程式平臺(數發部)複檢前,先用開源的資安檢查工具
+(Semgrep、Bandit、ShellCheck、npm audit、pip-audit)自我檢查 v1.7.1 之後新增的正式程式碼,
+把可能被源碼檢測誤判的寫法改掉。照一般方式升級即可(`.env` 改 `IMAGE_TAG=v1.9.16` →
+`docker compose pull && docker compose up -d`,或用升級程式);資料表沒有變動。
+
+官方映像(amd64 + arm64 雙架構)已發布於 GHCR:
+`ghcr.io/begin0808/course_scheduling_system-{api,worker,web}:v1.9.16`
+
+### 變更
+- v1.9.15 的排序遷移(0029)改用 SQLAlchemy 組查詢,不再用字串拼 SQL。表名原本就是程式裡寫死的,
+  沒有注入的風險,只是避免源碼檢測誤判;執行結果和原本相同,已升級到 v1.9.15 的學校不受影響。
+
 ## [1.9.15] — 2026-12-28
 
 LINE 群組老師的三個問題:清單的順序不能調(而且「二甲、二乙、二丙」排成「二丙、二乙、二甲」)、
