@@ -31,7 +31,7 @@ registrar = require_roles(Role.scheduler, Role.director)
 def _classes(db: Session, semester_id: int) -> list[ClassUnit]:
     return list(db.scalars(
         select(ClassUnit).where(ClassUnit.semester_id == semester_id)
-        .order_by(ClassUnit.grade, ClassUnit.name)))
+        .order_by(ClassUnit.grade, ClassUnit.sort_order, ClassUnit.name)))
 
 
 def _out(s: DaySwap, all_classes: list[ClassUnit]) -> DaySwapOut:

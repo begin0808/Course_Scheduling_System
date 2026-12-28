@@ -71,7 +71,7 @@ def homeroom_classes(db: Session, user: User, semester_id: int) -> list[ClassUni
             ClassUnit.semester_id == semester_id,
             ClassUnit.homeroom_teacher_id == teacher.id,
             ClassUnit.track == ClassTrack.elementary.value,
-        ).order_by(ClassUnit.grade, ClassUnit.name)))
+        ).order_by(ClassUnit.grade, ClassUnit.sort_order, ClassUnit.name)))
 
 
 # ── 哪幾格能換 ───────────────────────

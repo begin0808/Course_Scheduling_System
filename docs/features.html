@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="排課與調代課系統 v1.9.14 的完整功能清單:基礎資料、配課、手動與自動排課、發布查詢、調代課、匯出、系統管理與部署,以及目前的限制與規劃中的功能。">
+<meta name="description" content="排課與調代課系統 v1.9.15 的完整功能清單:基礎資料、配課、手動與自動排課、發布查詢、調代課、匯出、系統管理與部署,以及目前的限制與規劃中的功能。">
 <title>功能總覽 · 排課與調代課系統</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>📋</text></svg>">
 <style>
@@ -90,7 +90,7 @@
 <header>
   <div class="eyebrow">FEATURE OVERVIEW</div>
   <h1>排課與調代課系統 · 功能總覽</h1>
-  <p class="lead">目前最新版 <b>v1.9.14</b>(2026-12-25)已經具備的全部功能,依「一個學期的工作流程」整理。每項功能的操作步驟請見<a href="index.html">教學組長操作手冊</a>;各版變更細節見 <a href="https://github.com/begin0808/Course_Scheduling_System/blob/main/CHANGELOG.md">CHANGELOG</a>。遇到問題或有建議,歡迎<a href="#feedback">加入 LINE 社群、寫信或到 GitHub Issues 回報</a>。</p>
+  <p class="lead">目前最新版 <b>v1.9.15</b>(2026-12-28)已經具備的全部功能,依「一個學期的工作流程」整理。每項功能的操作步驟請見<a href="index.html">教學組長操作手冊</a>;各版變更細節見 <a href="https://github.com/begin0808/Course_Scheduling_System/blob/main/CHANGELOG.md">CHANGELOG</a>。遇到問題或有建議,歡迎<a href="#feedback">加入 LINE 社群、寫信或到 GitHub Issues 回報</a>。</p>
   <div class="meta">
     <span class="chip">單校自架 · 資料不出校</span>
     <span class="chip">開源免費(AGPL-3.0)</span>
@@ -149,6 +149,7 @@
   <tr><td>教師時段規則</td><td>每位教師每一節可設「不可排/盡量避開/偏好」。儲存不可排時段時,若那幾節已經有課會當場列出。不可排的節次,代課和調課也不會找這位老師(兼課老師不在學校的時段,v1.7.5)。</td><td class="ver">v1.0 / v1.2.18 / v1.7.5</td></tr>
   <tr><td>班級</td><td>年級、班名(同學期不可重複)、學制、導師、群科、使用的節次表。</td><td class="ver">v1.0</td></tr>
   <tr><td>科目</td><td>名稱、是否主科(自動排課會優先排上午)。</td><td class="ver">v1.0</td></tr>
+  <tr><td>清單順序</td><td>教師、班級、科目、場地可以調整前後順序(↑ ↓ 或填排第幾個,班級在同一年級裡調);Excel 匯入照檔案順序;下拉選單、全校總表與匯出都照這個順序。</td><td class="ver">v1.9.15</td></tr>
   <tr><td>科目的人資網對應</td><td>每個科目對到國教署人資網選單的類別、領域、科目(本土語文到語言別),國中、國小兩套選單都有;沒設定的依科目名稱自動對應(國文→國語文、公民→公民與社會…),下拉選單可改;複製學期一起帶過去。</td><td class="ver">v1.9.13</td></tr>
   <tr><td>場地</td><td>名稱、類型(一般/專科/實習工場/戶外)、容量、適用科目。</td><td class="ver">v1.0</td></tr>
   <tr><td>Excel 批次匯入</td><td>科目、教師、班級、配課四種範本;錯誤會指出第幾列哪一欄。教師匯入可選「既有教師改為更新資料」,只覆蓋有填的欄位。</td><td class="ver">v1.0 / v1.2.8</td></tr>
@@ -360,6 +361,7 @@
   <tr><td>v1.4.12</td><td class="ver">2026-11-06</td><td>調課可以從較早的週開始找(提早請假先補課);換不了的節次寫出原因;代導半天改以「次」計</td></tr>
   <tr><td>v1.4.13</td><td class="ver">2026-11-09</td><td>修正:跑班群組在班級課表(與匯出)只顯示其中一位老師</td></tr>
   <tr><td>v1.4.14</td><td class="ver">2026-11-10</td><td>全校教師週總表:老師為欄、日期 × 節次為列,標出這週的調代課(列印與 Excel,可一次 1~4 週)</td></tr>
+  <tr><td>v1.9.15</td><td class="ver">2026-12-28</td><td>教師、班級、科目、場地可以調整順序(甲乙丙照常用順序排),節次表名稱自己填、可以改名</td></tr>
   <tr><td>v1.9.14</td><td class="ver">2026-12-25</td><td>假單調代課總表:一張假單一張 A4,列出每一節的處置、接手老師、補課日期節次與代課計費方式</td></tr>
   <tr><td>v1.9.13</td><td class="ver">2026-12-24</td><td>匯出國教署人資網配課表:欄位和官方範例檔一樣,科目自動對應國教署選單、可手動改;第二頁「請確認」列出要自己補的地方</td></tr>
   <tr><td>v1.9.12</td><td class="ver">2026-12-24</td><td>匯入已排好的課表(學期中導入):一節一列的 Excel,匯成鎖定的草稿、配課自動產生;跑班與撞堂的節次列出來</td></tr>

@@ -409,7 +409,7 @@ def search(
             Teacher.id.in_(ids),
             Teacher.semester_id == affected.semester_id,
             Teacher.is_active.is_(True),
-        ).order_by(Teacher.name)
+        ).order_by(Teacher.sort_order, Teacher.name)
     ).all()
 
     dates = [date_from + timedelta(days=i) for i in range((date_to - date_from).days + 1)]

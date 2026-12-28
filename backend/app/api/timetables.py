@@ -345,13 +345,14 @@ def published_timetable(
     rows = db.scalars(select(ScheduleEntry).where(ScheduleEntry.timetable_id == tt.id)).all()
     classes = db.scalars(
         select(ClassUnit).where(ClassUnit.semester_id == semester_id)
-        .order_by(ClassUnit.grade, ClassUnit.name)
+        .order_by(ClassUnit.grade, ClassUnit.sort_order, ClassUnit.name)
     ).all()
     teachers = db.scalars(
-        select(Teacher).where(Teacher.semester_id == semester_id).order_by(Teacher.name)
+        select(Teacher).where(Teacher.semester_id == semester_id)
+        .order_by(Teacher.sort_order, Teacher.name)
     ).all()
     rooms = db.scalars(
-        select(Room).where(Room.semester_id == semester_id).order_by(Room.name)
+        select(Room).where(Room.semester_id == semester_id).order_by(Room.sort_order, Room.name)
     ).all()
     tables = db.scalars(
         select(PeriodTable).where(PeriodTable.semester_id == semester_id)

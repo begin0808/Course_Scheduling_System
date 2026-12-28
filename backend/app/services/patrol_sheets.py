@@ -325,7 +325,7 @@ def classes_by_period_table(
     by_table: dict[int, tuple[PeriodTable, list[ClassUnit]]] = {}
     for c in db.scalars(
         select(ClassUnit).where(ClassUnit.semester_id == semester_id)
-        .order_by(ClassUnit.grade, ClassUnit.name)
+        .order_by(ClassUnit.grade, ClassUnit.sort_order, ClassUnit.name)
     ):
         table = pt_service.resolve_period_table(db, c)
         if table is not None:

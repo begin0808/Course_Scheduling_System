@@ -189,6 +189,9 @@ erDiagram
 | `class_unit` | 班級 | 年級、班名、學制標籤(普/綜/技/國中/國小)、群科(技高)、導師、人數;**班名同學期唯一**(`uq(semester_id, name)`,遷移 0017)——衝突訊息、課表、匯出全都以班名指稱班級,兩個「301」會讓人根本分不出是哪一班 |
 | `subject` | 科目 | 名稱、領域/群別、需要場地類型、預設連堂規則;`hr_category`/`hr_domain`/`hr_subject`/`hr_sub_subject`(v1.9.13,遷移 0028):國教署人資網配課表的類別/領域/科目/子科目,只能是國教署選單的值(`app/data/k12ea_hr_options.json`),全部空白 = 匯出時依科目名稱自動對應 |
 | `room` | 場地 | 名稱、類型(普通/專科/實習工場/戶外)、容量、適用科目 |
+
+> **排列順序(v1.9.15,遷移 0029)**:`teacher`、`class_unit`、`subject`、`room` 各有 `sort_order`(小的在前),清單與各處輸出一律依 `sort_order, name` 排(班級先依 `grade`)。新增時沒給就由 `before_flush` 接在同學期最後(`app/models/basedata.py`),所以 Excel 匯入照檔案順序;`PUT /api/sort-order` 只重排送來的那幾筆、其他位置不動。遷移時既有資料依自然順序(甲乙丙、一二三、1 2 3,`app/core/ordering.py`)編號。
+
 | `scheduling_unit` | **排課單位**(關鍵抽象) | 類型:`single`(單一班級)/`group`(跑班群組)/`alternate`(單雙週組,v1.3.0);跑班群組透過 `scheduling_unit_member` 關聯多個班級,單雙週組只有一個班 |
 | `course_assignment` | **配課** | 排課單位、科目、每週節數、場地需求(類型或指定場地)、是否鎖定場地、`week_parity`(v1.3.0:空 = 每週;`odd`/`even` = 只上單週/雙週,僅出現在單雙週組) |
 | `assignment_teacher` | 配課教師 | 支援協同教學(多教師);主教/協同標記 |

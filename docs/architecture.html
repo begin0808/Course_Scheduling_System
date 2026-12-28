@@ -724,113 +724,32 @@
       <td>場地</td>
       <td>名稱、類型(普通/專科/實習工場/戶外)、容量、適用科目</td>
       </tr>
-      <tr>
-      <td><code>scheduling_unit</code></td>
-      <td><strong>排課單位</strong>(關鍵抽象)</td>
-      <td>類型:<code>single</code>(單一班級)/<code>group</code>(跑班群組)/<code>alternate</code>(單雙週組,v1.3.0);跑班群組透過 <code>scheduling_unit_member</code> 關聯多個班級,單雙週組只有一個班</td>
-      </tr>
-      <tr>
-      <td><code>course_assignment</code></td>
-      <td><strong>配課</strong></td>
-      <td>排課單位、科目、每週節數、場地需求(類型或指定場地)、是否鎖定場地、<code>week_parity</code>(v1.3.0:空 = 每週;<code>odd</code>/<code>even</code> = 只上單週/雙週,僅出現在單雙週組)</td>
-      </tr>
-      <tr>
-      <td><code>assignment_teacher</code></td>
-      <td>配課教師</td>
-      <td>支援協同教學(多教師);主教/協同標記</td>
-      </tr>
-      <tr>
-      <td><code>block_rule</code></td>
-      <td>連堂規則</td>
-      <td>連堂長度(2–4)、每週次數(如「每週 6 節,其中 3 連堂×2 次」)</td>
-      </tr>
-      <tr>
-      <td><code>teacher_time_rule</code></td>
-      <td>教師時段規則</td>
-      <td>類型:<code>unavailable</code>(硬:不可排)/<code>avoid</code>(軟:盡量避開)/<code>prefer</code>(軟:偏好);對應星期×節次</td>
-      </tr>
-      <tr>
-      <td><code>timetable</code></td>
-      <td>課表版本</td>
-      <td>狀態:<code>draft</code> / <code>published</code> / <code>archived</code>;同學期可多份草稿,僅一份 published;<code>unscheduled</code> JSONB(遷移 0016)存部分排課當時「<strong>為什麼排不下</strong>」的理由——「哪些課沒排」由 <code>completeness()</code> 從 DB 重算(唯一真相,手動改過的課表也算得對),solver 的紀錄只補上原因</td>
-      </tr>
-      <tr>
-      <td><code>schedule_entry</code></td>
-      <td>課表格位</td>
-      <td>課表版本、配課、星期、節次、<code>span</code>(連堂)、<code>room_id</code>(空=沿用配課場地)、<code>locked</code> 旗標;<strong>唯一性約束在應用層+求解器驗證</strong>(教師/班級/場地同時段不重複)</td>
-      </tr>
-      <tr>
-      <td><code>leave_request</code></td>
-      <td>請假</td>
-      <td>教師、假別(公/事/病/婚/喪/產/進修)、起訖日期時間、事由、登記人</td>
-      </tr>
-      <tr>
-      <td><code>affected_period</code></td>
-      <td>受影響節次</td>
-      <td>請假展開後的每一節課;狀態機見 §5.3</td>
-      </tr>
-      <tr>
-      <td><code>homeroom_cover</code></td>
-      <td><strong>代導</strong>(v1.4.0,遷移 0019)</td>
-      <td>導師請假時,依「他帶的班 × 請假期間的上課日」各一列(<code>uq(leave_request_id, class_name, date)</code>),<strong>與課表無關</strong>——當天沒課也要有人帶班。快照:班名、年級;該日請假時段 <code>from_time</code>/<code>to_time</code>(兩端皆空 = 全天,否則為半天,顯示為上午/下午);狀態沿用 <code>affected_period</code> 的待處理/已確認/已取消(已完成為讀取時推導:那天過完);<code>no_cover</code>(不需代導)、代導教師 <code>handler_teacher_id</code>。人選不檢查課務(有課也能代導),只排除當天整天請假者。月結只記全天/半天天數,不計算代導費</td>
-      </tr>
-      <tr>
-      <td><code>substitution</code></td>
-      <td>調代課處置</td>
-      <td>類型:<code>substitute</code>(代課)/<code>swap</code>(調課)/<code>merge</code>(併班)/<code>self_study</code>(自習)/<code>cancel</code>(不處理);代課教師、是否計鐘點、經費來源標記。調課另記補課那一節:<code>swap_date</code>、<code>swap_period_no</code>、<code>swap_entry_id</code>(<strong>已發布課表的格子</strong>)。格子屬於某一份課表,學期中重新發布時新課表每一格都是新的一列,所以<strong>發布時要把這學期的調課接到新課表</strong>「同一配課、同一星期、涵蓋該節」的格子(<code>services/swap_relink.py</code>,v1.4.18);接不上(那堂課被搬走)的維持原樣,發布回傳 <code>swap_unlinked</code> 提醒組長重排。週課表、巡堂表、調課清單都以 <code>swap_entry_id</code> 比對已發布課表,沒接上就畫不出補課那一節、也可能重複調課。遷移 0020 只改資料:把升級前已發生的接回目前已發布的課表。<strong>三角調課</strong>(v1.4.20,遷移 0022):<code>tri_teacher_id</code>(丙)與 <code>tri_date</code>/<code>tri_period_no</code>/<code>tri_entry_id</code>(乙原本那一節,改由丙上);<code>swap_*</code> 仍是「請假的老師回來上的那一節」,此時是丙的課。三格記在同一筆,撤回一起撤。各處要逐格處理一律用 <code>services/swap_legs.py</code>(原本是誰、誰來上、上什麼、自己空出哪一節),不要自己拼 <code>swap_*</code>/<code>tri_*</code>;可行組合的搜尋與檢查在 <code>swap_options.triangle_search</code>,與送出時的 <code>substitutions._validate_triangle</code> 共用 <code>SwapChecker</code></td>
-      </tr>
-      <tr>
-      <td><code>class_suspension</code></td>
-      <td><strong>停課日</strong>(v1.4.19,遷移 0021)</td>
-      <td>起訖日期、對象(<code>whole_school</code>,或經 <code>class_suspension_classes</code> 指定班級;畫面上勾年級 = 勾整個年級的班)、範圍(<code>from_ordinal</code>~<code>to_ordinal</code>:第幾節,只數一般課,依各班自己的節次表換算;兩個都空 = 整天)、說明。判斷集中在 <code>services/suspensions.py</code>:<strong>一門課的每一個班都停課才算停課</strong>(合班、跑班還有一班要上,老師就要去)。效果:請假展開時不列受影響節次(回傳 <code>skipped</code>「停課(…)」)、整天停課的班不產生代導、調課清單不能拿停課的那一節補課;<code>patrol_sheets.Day</code> 把停課的課標「停課」並<strong>優先於當天的調代課</strong>,全校整天停課的日子巡堂表與教師週總表略過。停課是事後設的,之前已安排的調代課<strong>不自動改</strong>(可能已通知老師),儲存時回傳 <code>conflicts</code> 讓組長自行撤回或改成「不處理」</td>
-      </tr>
-      <tr>
-      <td><code>day_swap</code></td>
-      <td><strong>上課日對調</strong>(v1.7.10,遷移 0023)</td>
-      <td>兩個日期(<code>date_a</code>、<code>date_b</code>)、範圍(<code>part</code>:<code>all_day</code>/<code>morning</code>/<code>afternoon</code>,以 12:00 為界、依各班自己那一天的節次表判斷)、對象(<code>whole_school</code>,或經 <code>day_swap_classes</code> 指定班級)、說明。甲日對調範圍內的班上乙日<strong>同一節次號</strong>的課,反之亦然。判斷集中在 <code>services/day_swaps.py</code> 的 <code>Calendar.runs(assignment, weekday, day, period_no)</code>:一門課的<strong>每一個班</strong>都換成同一天才跟著換(合班、跑班只有部分班級在範圍內就留在原本那天);單雙週看原本那一天的週別;沒有任何對調時等同「星期相同且單雙週相符」。請假展開、<code>Availability</code>(代課推薦、併班、調課)、調課驗證與清單、<code>patrol_sheets.Day</code>(巡堂表、週課表、教師週總表、即時概況)、停課空出來的老師都經過它;換過來的課用那一天的節次時間比對。同一天、同一班、時段重疊的對調只能有一筆。存檔前 <code>POST /day-swaps/check</code> 列出 <code>problems</code>(老師同一節兩堂、換過來的課落在不可排時段、那一天沒有這一節)與 <code>conflicts</code>(那兩天已登記的請假節次與調課,<strong>不自動改</strong>)。一邊換用「對調 + 停課日」表達,不另設欄位</td>
-      </tr>
-      <tr>
-      <td><code>overtime_slot</code></td>
-      <td><strong>課表上指定的超鐘點節次</strong>(v1.9.7,遷移 0025)</td>
-      <td>一列 = 一位老師的一個格子:<code>semester_id</code>、<code>teacher_id</code>、<code>weekday</code>、<code>period_no</code>(<code>uq(semester_id, teacher_id, weekday, period_no)</code>)。<strong>跟著學期與老師存,不跟著課表格子</strong>:重新發布課表後,老師同一個時段還有課就自動保留;已經沒有他的課的標記留著但不算數、不印出(API 回 <code>stale</code>,畫面提醒重標),組長再標一次就清掉。只看目前已發布課表;節數算法同配課頁(一格一節,單雙週一格半節),超鐘點節數照 <code>teacher_loads</code> 的 delta。不算金額、不扣請假。匯出教師課表(<code>timetable_export.teacher_grid</code>)在那幾格的科目後面加「（超）」;超鐘點明細(<code>services/overtime.py</code>)附 <code>marked</code>/<code>marked_slots</code>。服務在 <code>services/overtime_slots.py</code></td>
-      </tr>
-      <tr>
-      <td><code>overtime_slot_lock</code></td>
-      <td><strong>鎖定超鐘點節次</strong>(v1.9.8,遷移 0026)</td>
-      <td>一個學期最多一列(<code>uq(semester_id)</code>):<code>locked_by</code>(姓名快照)、<code>locked_at</code>。有這一列 = 已鎖定,<code>set_slots</code> 一律回 409(要改先解鎖);解鎖就刪掉。不寫死期限,什麼時候鎖由學校決定。鎖定、解鎖寫操作紀錄(<code>lock_overtime_slots</code>/<code>unlock_overtime_slots</code>);每位老師的最後修改時間與修改人從 <code>action = overtime_slots</code> 的操作紀錄取(<code>services/overtime_slots.last_changes</code>)</td>
-      </tr>
-      <tr>
-      <td><code>homeroom_window</code> / <code>homeroom_swap</code></td>
-      <td><strong>國小導師調整課表</strong>(v1.9.0,遷移 0024)</td>
-      <td><code>homeroom_window</code> 每學期至多一筆(<code>uq(semester_id)</code>):開放哪份草稿(<code>timetable_id</code>)、<code>opens_at</code>/<code>closes_at</code>(到分,存 UTC;畫面送來不帶時區的時間當學校時區)。狀態由讀取時推導:upcoming/open/closed,那份課表不是草稿就是 published。提早結束 = 截止改成現在。<code>homeroom_swap</code> 是導師每次互換一筆:兩格的 id(不設外鍵,組長之後刪改格位仍留紀錄)、換之前的位置與節次名稱、科目、<code>reverted_at</code>。<strong>導師身分不另存</strong>:這學期 <code>class_unit.track = elementary</code> 的 <code>homeroom_teacher</code>(教師資料在職、<code>teacher.user_id</code> 綁定登入帳號),每學期跟著班級設定變。只能互換自己班(單班排課單位)、只有自己一位教師的兩格不同科目、同長度的課,不能動鎖定、群組、單雙週的課,也不能排進空堂;互換後教師與班級佔用的時段不變,只需 <code>conflict_checker.check_placements</code> 兩格一起檢查連堂、H10 每日上限、場地。退回要求兩格仍在互換後的位置(否則請先退回後面的)。服務在 <code>services/homeroom_swaps.py</code></td>
-      </tr>
-      <tr>
-      <td><code>notification</code></td>
-      <td>通知</td>
-      <td>站內+Email(v2 經 channel adapter 加 LINE/webhook);類型、收件人、已讀狀態</td>
-      </tr>
-      <tr>
-      <td><code>user</code> / <code>user_role</code></td>
-      <td>帳號與角色</td>
-      <td>本地帳密(bcrypt);角色:admin / director(教務主任)/ scheduler(教學組長)/ teacher</td>
-      </tr>
-      <tr>
-      <td><code>audit_log</code></td>
-      <td>操作軌跡</td>
-      <td>誰在何時改了什麼(排課異動、調代課指派必記)</td>
-      </tr>
-      <tr>
-      <td><code>constraint_config</code></td>
-      <td>軟約束權重</td>
-      <td>每學期一組 key/value(<code>uq(semester_id, key)</code>);S1–S8 的權重與 H10 上限等可調參數。開新學期複製時可勾選一併帶走</td>
-      </tr>
-      <tr>
-      <td><code>wizard_state</code></td>
-      <td>設定精靈進度</td>
-      <td>單筆(id=1):目前步驟、是否已完成。未完成時路由守衛會把組長/管理員導回精靈</td>
-      </tr>
       </tbody>
       </table></div>
+      <blockquote>
+      <p><strong>排列順序(v1.9.15,遷移 0029)</strong>:<code>teacher</code>、<code>class_unit</code>、<code>subject</code>、<code>room</code> 各有 <code>sort_order</code>(小的在前),清單與各處輸出一律依 <code>sort_order, name</code> 排(班級先依 <code>grade</code>)。新增時沒給就由 <code>before_flush</code> 接在同學期最後(<code>app/models/basedata.py</code>),所以 Excel 匯入照檔案順序;<code>PUT /api/sort-order</code> 只重排送來的那幾筆、其他位置不動。遷移時既有資料依自然順序(甲乙丙、一二三、1 2 3,<code>app/core/ordering.py</code>)編號。</p>
+      </blockquote>
+      <p>| <code>scheduling_unit</code> | <strong>排課單位</strong>(關鍵抽象) | 類型:<code>single</code>(單一班級)/<code>group</code>(跑班群組)/<code>alternate</code>(單雙週組,v1.3.0);跑班群組透過 <code>scheduling_unit_member</code> 關聯多個班級,單雙週組只有一個班 |
+      | <code>course_assignment</code> | <strong>配課</strong> | 排課單位、科目、每週節數、場地需求(類型或指定場地)、是否鎖定場地、<code>week_parity</code>(v1.3.0:空 = 每週;<code>odd</code>/<code>even</code> = 只上單週/雙週,僅出現在單雙週組) |
+      | <code>assignment_teacher</code> | 配課教師 | 支援協同教學(多教師);主教/協同標記 |
+      | <code>block_rule</code> | 連堂規則 | 連堂長度(2–4)、每週次數(如「每週 6 節,其中 3 連堂×2 次」) |
+      | <code>teacher_time_rule</code> | 教師時段規則 | 類型:<code>unavailable</code>(硬:不可排)/<code>avoid</code>(軟:盡量避開)/<code>prefer</code>(軟:偏好);對應星期×節次 |
+      | <code>timetable</code> | 課表版本 | 狀態:<code>draft</code> / <code>published</code> / <code>archived</code>;同學期可多份草稿,僅一份 published;<code>unscheduled</code> JSONB(遷移 0016)存部分排課當時「<strong>為什麼排不下</strong>」的理由——「哪些課沒排」由 <code>completeness()</code> 從 DB 重算(唯一真相,手動改過的課表也算得對),solver 的紀錄只補上原因 |
+      | <code>schedule_entry</code> | 課表格位 | 課表版本、配課、星期、節次、<code>span</code>(連堂)、<code>room_id</code>(空=沿用配課場地)、<code>locked</code> 旗標;<strong>唯一性約束在應用層+求解器驗證</strong>(教師/班級/場地同時段不重複) |
+      | <code>leave_request</code> | 請假 | 教師、假別(公/事/病/婚/喪/產/進修)、起訖日期時間、事由、登記人 |
+      | <code>affected_period</code> | 受影響節次 | 請假展開後的每一節課;狀態機見 §5.3 |
+      | <code>homeroom_cover</code> | <strong>代導</strong>(v1.4.0,遷移 0019) | 導師請假時,依「他帶的班 × 請假期間的上課日」各一列(<code>uq(leave_request_id, class_name, date)</code>),<strong>與課表無關</strong>——當天沒課也要有人帶班。快照:班名、年級;該日請假時段 <code>from_time</code>/<code>to_time</code>(兩端皆空 = 全天,否則為半天,顯示為上午/下午);狀態沿用 <code>affected_period</code> 的待處理/已確認/已取消(已完成為讀取時推導:那天過完);<code>no_cover</code>(不需代導)、代導教師 <code>handler_teacher_id</code>。人選不檢查課務(有課也能代導),只排除當天整天請假者。月結只記全天/半天天數,不計算代導費 |
+      | <code>substitution</code> | 調代課處置 | 類型:<code>substitute</code>(代課)/<code>swap</code>(調課)/<code>merge</code>(併班)/<code>self_study</code>(自習)/<code>cancel</code>(不處理);代課教師、是否計鐘點、經費來源標記。調課另記補課那一節:<code>swap_date</code>、<code>swap_period_no</code>、<code>swap_entry_id</code>(<strong>已發布課表的格子</strong>)。格子屬於某一份課表,學期中重新發布時新課表每一格都是新的一列,所以<strong>發布時要把這學期的調課接到新課表</strong>「同一配課、同一星期、涵蓋該節」的格子(<code>services/swap_relink.py</code>,v1.4.18);接不上(那堂課被搬走)的維持原樣,發布回傳 <code>swap_unlinked</code> 提醒組長重排。週課表、巡堂表、調課清單都以 <code>swap_entry_id</code> 比對已發布課表,沒接上就畫不出補課那一節、也可能重複調課。遷移 0020 只改資料:把升級前已發生的接回目前已發布的課表。<strong>三角調課</strong>(v1.4.20,遷移 0022):<code>tri_teacher_id</code>(丙)與 <code>tri_date</code>/<code>tri_period_no</code>/<code>tri_entry_id</code>(乙原本那一節,改由丙上);<code>swap_*</code> 仍是「請假的老師回來上的那一節」,此時是丙的課。三格記在同一筆,撤回一起撤。各處要逐格處理一律用 <code>services/swap_legs.py</code>(原本是誰、誰來上、上什麼、自己空出哪一節),不要自己拼 <code>swap_*</code>/<code>tri_*</code>;可行組合的搜尋與檢查在 <code>swap_options.triangle_search</code>,與送出時的 <code>substitutions._validate_triangle</code> 共用 <code>SwapChecker</code> |
+      | <code>class_suspension</code> | <strong>停課日</strong>(v1.4.19,遷移 0021) | 起訖日期、對象(<code>whole_school</code>,或經 <code>class_suspension_classes</code> 指定班級;畫面上勾年級 = 勾整個年級的班)、範圍(<code>from_ordinal</code>~<code>to_ordinal</code>:第幾節,只數一般課,依各班自己的節次表換算;兩個都空 = 整天)、說明。判斷集中在 <code>services/suspensions.py</code>:<strong>一門課的每一個班都停課才算停課</strong>(合班、跑班還有一班要上,老師就要去)。效果:請假展開時不列受影響節次(回傳 <code>skipped</code>「停課(…)」)、整天停課的班不產生代導、調課清單不能拿停課的那一節補課;<code>patrol_sheets.Day</code> 把停課的課標「停課」並<strong>優先於當天的調代課</strong>,全校整天停課的日子巡堂表與教師週總表略過。停課是事後設的,之前已安排的調代課<strong>不自動改</strong>(可能已通知老師),儲存時回傳 <code>conflicts</code> 讓組長自行撤回或改成「不處理」 |
+      | <code>day_swap</code> | <strong>上課日對調</strong>(v1.7.10,遷移 0023) | 兩個日期(<code>date_a</code>、<code>date_b</code>)、範圍(<code>part</code>:<code>all_day</code>/<code>morning</code>/<code>afternoon</code>,以 12:00 為界、依各班自己那一天的節次表判斷)、對象(<code>whole_school</code>,或經 <code>day_swap_classes</code> 指定班級)、說明。甲日對調範圍內的班上乙日<strong>同一節次號</strong>的課,反之亦然。判斷集中在 <code>services/day_swaps.py</code> 的 <code>Calendar.runs(assignment, weekday, day, period_no)</code>:一門課的<strong>每一個班</strong>都換成同一天才跟著換(合班、跑班只有部分班級在範圍內就留在原本那天);單雙週看原本那一天的週別;沒有任何對調時等同「星期相同且單雙週相符」。請假展開、<code>Availability</code>(代課推薦、併班、調課)、調課驗證與清單、<code>patrol_sheets.Day</code>(巡堂表、週課表、教師週總表、即時概況)、停課空出來的老師都經過它;換過來的課用那一天的節次時間比對。同一天、同一班、時段重疊的對調只能有一筆。存檔前 <code>POST /day-swaps/check</code> 列出 <code>problems</code>(老師同一節兩堂、換過來的課落在不可排時段、那一天沒有這一節)與 <code>conflicts</code>(那兩天已登記的請假節次與調課,<strong>不自動改</strong>)。一邊換用「對調 + 停課日」表達,不另設欄位 |
+      | <code>overtime_slot</code> | <strong>課表上指定的超鐘點節次</strong>(v1.9.7,遷移 0025) | 一列 = 一位老師的一個格子:<code>semester_id</code>、<code>teacher_id</code>、<code>weekday</code>、<code>period_no</code>(<code>uq(semester_id, teacher_id, weekday, period_no)</code>)。<strong>跟著學期與老師存,不跟著課表格子</strong>:重新發布課表後,老師同一個時段還有課就自動保留;已經沒有他的課的標記留著但不算數、不印出(API 回 <code>stale</code>,畫面提醒重標),組長再標一次就清掉。只看目前已發布課表;節數算法同配課頁(一格一節,單雙週一格半節),超鐘點節數照 <code>teacher_loads</code> 的 delta。不算金額、不扣請假。匯出教師課表(<code>timetable_export.teacher_grid</code>)在那幾格的科目後面加「（超）」;超鐘點明細(<code>services/overtime.py</code>)附 <code>marked</code>/<code>marked_slots</code>。服務在 <code>services/overtime_slots.py</code> |
+      | <code>overtime_slot_lock</code> | <strong>鎖定超鐘點節次</strong>(v1.9.8,遷移 0026) | 一個學期最多一列(<code>uq(semester_id)</code>):<code>locked_by</code>(姓名快照)、<code>locked_at</code>。有這一列 = 已鎖定,<code>set_slots</code> 一律回 409(要改先解鎖);解鎖就刪掉。不寫死期限,什麼時候鎖由學校決定。鎖定、解鎖寫操作紀錄(<code>lock_overtime_slots</code>/<code>unlock_overtime_slots</code>);每位老師的最後修改時間與修改人從 <code>action = overtime_slots</code> 的操作紀錄取(<code>services/overtime_slots.last_changes</code>) |
+      | <code>homeroom_window</code> / <code>homeroom_swap</code> | <strong>國小導師調整課表</strong>(v1.9.0,遷移 0024) | <code>homeroom_window</code> 每學期至多一筆(<code>uq(semester_id)</code>):開放哪份草稿(<code>timetable_id</code>)、<code>opens_at</code>/<code>closes_at</code>(到分,存 UTC;畫面送來不帶時區的時間當學校時區)。狀態由讀取時推導:upcoming/open/closed,那份課表不是草稿就是 published。提早結束 = 截止改成現在。<code>homeroom_swap</code> 是導師每次互換一筆:兩格的 id(不設外鍵,組長之後刪改格位仍留紀錄)、換之前的位置與節次名稱、科目、<code>reverted_at</code>。<strong>導師身分不另存</strong>:這學期 <code>class_unit.track = elementary</code> 的 <code>homeroom_teacher</code>(教師資料在職、<code>teacher.user_id</code> 綁定登入帳號),每學期跟著班級設定變。只能互換自己班(單班排課單位)、只有自己一位教師的兩格不同科目、同長度的課,不能動鎖定、群組、單雙週的課,也不能排進空堂;互換後教師與班級佔用的時段不變,只需 <code>conflict_checker.check_placements</code> 兩格一起檢查連堂、H10 每日上限、場地。退回要求兩格仍在互換後的位置(否則請先退回後面的)。服務在 <code>services/homeroom_swaps.py</code> |
+      | <code>notification</code> | 通知 | 站內+Email(v2 經 channel adapter 加 LINE/webhook);類型、收件人、已讀狀態 |
+      | <code>user</code> / <code>user_role</code> | 帳號與角色 | 本地帳密(bcrypt);角色:admin / director(教務主任)/ scheduler(教學組長)/ teacher |
+      | <code>audit_log</code> | 操作軌跡 | 誰在何時改了什麼(排課異動、調代課指派必記) |
+      | <code>constraint_config</code> | 軟約束權重 | 每學期一組 key/value(<code>uq(semester_id, key)</code>);S1–S8 的權重與 H10 上限等可調參數。開新學期複製時可勾選一併帶走 |
+      | <code>wizard_state</code> | 設定精靈進度 | 單筆(id=1):目前步驟、是否已完成。未完成時路由守衛會把組長/管理員導回精靈 |</p>
       <h3 id="23-關鍵設計決策">2.3 關鍵設計決策</h3>
       <p><strong>D1|「排課單位」抽象是支撐五學制的核心。</strong>
       排課的最小單位不是「班級」而是 <code>scheduling_unit</code>。單一班級的課 → <code>single</code>;跑班選修(3 個班同時段拆成 5 組上不同課)→ 建一個 <code>group</code> 含 3 個班,群組內的多筆配課由求解器強制排在同一時段。國小包班 = 導師在自己班的大量 <code>single</code> 配課,無需特殊邏輯。</p>

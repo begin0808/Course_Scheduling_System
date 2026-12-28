@@ -4,6 +4,8 @@
 所有資源以 semester_id 為範圍。
 """
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -35,6 +37,7 @@ from app.schemas.basedata import (
     ResetPasswordIn,
     RoomIn,
     RoomOut,
+    SortOrderIn,
     SubjectIn,
     SubjectOut,
     TeacherAccountIn,
@@ -54,6 +57,40 @@ router = APIRouter(tags=["basedata"])
 
 viewer = require_roles(Role.scheduler, Role.director)
 editor = require_roles(Role.scheduler)
+
+
+_SORT_MODELS: dict[str, Any] = {
+    "subjects": Subject, "teachers": Teacher, "rooms": Room, "class-units": ClassUnit,
+}
+
+
+@router.put("/sort-order", status_code=status.HTTP_204_NO_CONTENT)
+def set_sort_order(
+    body: SortOrderIn, db: Session = Depends(get_db), _: object = Depends(editor),
+) -> None:
+    """調整教師/科目/場地/班級的順序(v1.9.15)。
+
+    畫面上的清單可能篩選過,所以只重排送來的這幾筆:它們原本佔的那幾個位置,
+    依新的先後填回去,其他資料不動;最後整個學期重新編成 1、2、3…(順便消掉同號)。
+    """
+    model = _SORT_MODELS[body.kind]
+    if len(set(body.ids)) != len(body.ids):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "順序裡有重複的資料")
+    picked = db.scalars(select(model).where(model.id.in_(body.ids))).all()
+    semesters = {x.semester_id for x in picked}
+    if len(picked) != len(body.ids) or len(semesters) != 1:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "找不到要調整順序的資料,請重新整理")
+    order = [model.sort_order, model.name]
+    if model is ClassUnit:
+        order = [ClassUnit.grade, *order]
+    everyone = list(db.scalars(
+        select(model).where(model.semester_id == semesters.pop()).order_by(*order, model.id)))
+    by_id = {x.id: x for x in picked}
+    wanted = iter(by_id[i] for i in body.ids)
+    arranged = [next(wanted) if x.id in by_id else x for x in everyone]
+    for no, x in enumerate(arranged, start=1):
+        x.sort_order = no
+    db.commit()
 
 
 def _require_semester(db: Session, semester_id: int) -> None:
@@ -83,7 +120,7 @@ def list_subjects(
     stmt = select(Subject).where(Subject.semester_id == semester_id)
     if q:
         stmt = stmt.where(Subject.name.contains(q))
-    return db.scalars(stmt.order_by(Subject.name)).all()
+    return db.scalars(stmt.order_by(Subject.sort_order, Subject.name)).all()
 
 
 def _hr_fields(body: SubjectIn) -> dict[str, str | None]:
@@ -137,6 +174,7 @@ def create_subject(
         required_room_type=body.required_room_type.value if body.required_room_type else None,
         default_block_size=body.default_block_size,
         is_major=body.is_major,
+        sort_order=body.sort_order,
         **_hr_fields(body),
     )
     db.add(subject)
@@ -157,6 +195,8 @@ def update_subject(
     subject.required_room_type = body.required_room_type.value if body.required_room_type else None
     subject.default_block_size = body.default_block_size
     subject.is_major = body.is_major
+    if body.sort_order is not None:
+        subject.sort_order = body.sort_order
     for k, v in _hr_fields(body).items():
         setattr(subject, k, v)
     db.commit()
@@ -415,7 +455,7 @@ def list_teachers(
         stmt = stmt.where(Teacher.name.contains(q))
     if active_only:
         stmt = stmt.where(Teacher.is_active.is_(True))
-    return db.scalars(stmt.order_by(Teacher.name)).all()
+    return db.scalars(stmt.order_by(Teacher.sort_order, Teacher.name)).all()
 
 
 @router.post("/teachers", response_model=TeacherOut, status_code=status.HTTP_201_CREATED)
@@ -440,6 +480,7 @@ def create_teacher(
         phone=body.phone,
         line_id=body.line_id,
         user_id=body.user_id,
+        sort_order=body.sort_order,
         subjects=_resolve_subjects(db, semester_id, body.subject_ids),
     )
     db.add(teacher)
@@ -477,6 +518,8 @@ def update_teacher(
     teacher.phone = body.phone
     teacher.line_id = body.line_id
     teacher.user_id = body.user_id
+    if body.sort_order is not None:
+        teacher.sort_order = body.sort_order
     teacher.subjects = _resolve_subjects(db, teacher.semester_id, body.subject_ids)
     db.commit()
     db.refresh(teacher)
@@ -576,7 +619,7 @@ def list_rooms(
     stmt = select(Room).where(Room.semester_id == semester_id)
     if q:
         stmt = stmt.where(Room.name.contains(q))
-    return db.scalars(stmt.order_by(Room.name)).all()
+    return db.scalars(stmt.order_by(Room.sort_order, Room.name)).all()
 
 
 @router.post("/rooms", response_model=RoomOut, status_code=status.HTTP_201_CREATED)
@@ -592,6 +635,7 @@ def create_room(
         name=body.name,
         room_type=body.room_type.value,
         capacity=body.capacity,
+        sort_order=body.sort_order,
         subjects=_resolve_subjects(db, semester_id, body.subject_ids),
     )
     db.add(room)
@@ -610,6 +654,8 @@ def update_room(
     room.name = body.name
     room.room_type = body.room_type.value
     room.capacity = body.capacity
+    if body.sort_order is not None:
+        room.sort_order = body.sort_order
     room.subjects = _resolve_subjects(db, room.semester_id, body.subject_ids)
     db.commit()
     db.refresh(room)
@@ -636,7 +682,7 @@ def list_class_units(
     stmt = select(ClassUnit).where(ClassUnit.semester_id == semester_id)
     if q:
         stmt = stmt.where(ClassUnit.name.contains(q))
-    return db.scalars(stmt.order_by(ClassUnit.grade, ClassUnit.name)).all()
+    return db.scalars(stmt.order_by(ClassUnit.grade, ClassUnit.sort_order, ClassUnit.name)).all()
 
 
 def _require_unique_class_name(
@@ -692,6 +738,7 @@ def create_class_unit(
         student_count=body.student_count,
         homeroom_teacher_id=body.homeroom_teacher_id,
         period_table_id=body.period_table_id,
+        sort_order=body.sort_order,
     )
     db.add(cu)
     db.commit()
@@ -716,6 +763,8 @@ def update_class_unit(
     cu.student_count = body.student_count
     cu.homeroom_teacher_id = body.homeroom_teacher_id
     cu.period_table_id = body.period_table_id
+    if body.sort_order is not None:
+        cu.sort_order = body.sort_order
     db.commit()
     db.refresh(cu)
     return cu

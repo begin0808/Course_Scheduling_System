@@ -120,7 +120,7 @@ def recommend(
 
     teachers = db.scalars(
         select(Teacher).where(Teacher.semester_id == semester_id, Teacher.is_active.is_(True))
-        .order_by(Teacher.name)
+        .order_by(Teacher.sort_order, Teacher.name)
     ).all()
 
     # 已經過去的節次是補登,不看教師時段設定的不可排(那時老師人已經來上過了,v1.7.5)

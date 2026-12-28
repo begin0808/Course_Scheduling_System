@@ -110,7 +110,7 @@ def copy_semester(
     if opts.subjects:
         for s in db.scalars(select(Subject).where(Subject.semester_id == source.id)):
             ns = Subject(
-                semester_id=new.id, name=s.name, domain=s.domain,
+                semester_id=new.id, name=s.name, sort_order=s.sort_order, domain=s.domain,
                 required_room_type=s.required_room_type, default_block_size=s.default_block_size,
                 is_major=s.is_major,
                 hr_category=s.hr_category, hr_domain=s.hr_domain,
@@ -124,7 +124,7 @@ def copy_semester(
     if opts.teachers:
         for t in db.scalars(select(Teacher).where(Teacher.semester_id == source.id)):
             nt = Teacher(
-                semester_id=new.id, name=t.name, id_last4=t.id_last4,
+                semester_id=new.id, name=t.name, sort_order=t.sort_order, id_last4=t.id_last4,
                 base_periods=t.base_periods, admin_title=t.admin_title,
                 admin_reduction=t.admin_reduction, is_external=t.is_external,
                 is_active=t.is_active,
@@ -145,7 +145,8 @@ def copy_semester(
     if opts.rooms:
         for room in db.scalars(select(Room).where(Room.semester_id == source.id)):
             nr = Room(
-                semester_id=new.id, name=room.name, room_type=room.room_type,
+                semester_id=new.id, name=room.name, sort_order=room.sort_order,
+                room_type=room.room_type,
                 capacity=room.capacity,
             )
             nr.subjects = [subject_map[s.id] for s in room.subjects if s.id in subject_map]
@@ -162,7 +163,8 @@ def copy_semester(
                 if grade > TRACK_MAX_GRADE.get(c.track, 12):
                     continue  # 畢業年級,不複製
             nc = ClassUnit(
-                semester_id=new.id, grade=grade, name=c.name, track=c.track,
+                semester_id=new.id, grade=grade, name=c.name, sort_order=c.sort_order,
+                track=c.track,
                 department=c.department, student_count=c.student_count,
                 homeroom_teacher_id=teacher_map.get(c.homeroom_teacher_id or -1),
                 period_table_id=table_map.get(c.period_table_id or -1),

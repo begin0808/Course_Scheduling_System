@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {
-  NButton, NCard, NCheckbox, NDatePicker, NDivider, NEmpty, NInputNumber, NModal,
+  NButton, NCard, NCheckbox, NDatePicker, NDivider, NEmpty, NInput, NInputNumber, NModal,
   NPopconfirm, NSelect, NSpace, NSwitch, NTag, NText, useMessage,
 } from 'naive-ui'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -8,7 +8,7 @@ import { useRouter } from 'vue-router'
 import type { ApiError } from '@/api/client'
 import {
   STATUS_LABELS, TERM_OPTIONS, copySemester, createPeriodTable, createSemester, deletePeriodTable,
-  deleteSemester, isTutoringTerm, listSemesters, listTemplates, updateSemester,
+  deleteSemester, isTutoringTerm, listSemesters, listTemplates, updatePeriodTable, updateSemester,
 } from '@/api/semesters'
 import type { CopyOptions, SemesterListItem, Semester, Template } from '@/api/semesters'
 import { getSemester } from '@/api/semesters'
@@ -135,6 +135,7 @@ function openAddTable(semesterId: number) {
 }
 
 async function onAddTable() {
+  addTableForm.value.name = addTableForm.value.name.trim()
   if (!addTableForm.value.name) {
     message.warning('請輸入節次表名稱')
     return
@@ -152,6 +153,35 @@ async function onAddTable() {
     await reload()
   } catch (e) {
     message.error((e as ApiError).detail || '新增失敗')
+  }
+}
+
+// 節次表名稱的建議(v1.9.15):先前名稱欄是下拉選單,看起來只能從這幾個挑;
+// 改成一般輸入框,建議列在下面點一下就填入
+const TABLE_NAME_SUGGESTIONS = ['低年級節次表', '中年級節次表', '高年級節次表', '國中部節次表', '高中部節次表']
+
+// 節次表改名(v1.9.15)
+const showRename = ref(false)
+const renameTarget = ref<{ id: number; name: string } | null>(null)
+const renameValue = ref('')
+function openRename(table: { id: number; name: string }) {
+  renameTarget.value = table
+  renameValue.value = table.name
+  showRename.value = true
+}
+async function onRename() {
+  const name = renameValue.value.trim()
+  if (!name) {
+    message.warning('請輸入節次表名稱')
+    return
+  }
+  try {
+    await updatePeriodTable(renameTarget.value!.id, { name })
+    showRename.value = false
+    message.success('已改名')
+    await reload()
+  } catch (e) {
+    message.error((e as ApiError).detail || '改名失敗')
   }
 }
 
@@ -352,6 +382,9 @@ const statusType: Record<string, 'default' | 'success' | 'warning'> = {
             </n-space>
             <n-space>
               <n-button size="tiny" @click="editTable(table.id)">編輯節次表</n-button>
+              <n-button size="tiny" :data-testid="`pt-rename-${table.name}`" @click="openRename(table)">
+                改名
+              </n-button>
               <n-popconfirm @positive-click="onDeleteTable(table.id)">
                 <template #trigger>
                   <n-button size="tiny" type="error" ghost>刪除</n-button>
@@ -400,19 +433,19 @@ const statusType: Record<string, 'default' | 'success' | 'warning'> = {
     >
       <n-space vertical>
         <n-text>名稱</n-text>
-        <n-select
-          v-model:value="addTableForm.name"
-          filterable
-          tag
-          :options="[
-            { label: '低年級節次表', value: '低年級節次表' },
-            { label: '高年級節次表', value: '高年級節次表' },
-            { label: '高中部節次表', value: '高中部節次表' },
-            { label: '國中部節次表', value: '國中部節次表' },
-          ]"
-          placeholder="輸入或選擇名稱"
-          data-testid="pt-add-name"
+        <n-input
+          v-model:value="addTableForm.name" :maxlength="64"
+          placeholder="自己取名,例如:音樂班節次表" data-testid="pt-add-name"
         />
+        <n-space size="small">
+          <n-text depth="3" style="font-size: 12px">常用:</n-text>
+          <n-button
+            v-for="n in TABLE_NAME_SUGGESTIONS" :key="n" size="tiny" quaternary
+            @click="addTableForm.name = n"
+          >
+            {{ n }}
+          </n-button>
+        </n-space>
         <n-text>內容</n-text>
         <n-select
           v-model:value="addTableForm.source"
@@ -424,6 +457,18 @@ const statusType: Record<string, 'default' | 'success' | 'warning'> = {
           再到「班級」把這些班的節次表指過來。
         </n-text>
         <n-button type="primary" data-testid="pt-add-create" @click="onAddTable">建立</n-button>
+      </n-space>
+    </n-modal>
+
+    <n-modal
+      v-model:show="showRename" preset="card" title="節次表改名" style="max-width: 380px"
+    >
+      <n-space vertical>
+        <n-input
+          v-model:value="renameValue" :maxlength="64" data-testid="pt-rename-input"
+          @keyup.enter="onRename"
+        />
+        <n-button type="primary" data-testid="pt-rename-save" @click="onRename">儲存</n-button>
       </n-space>
     </n-modal>
 

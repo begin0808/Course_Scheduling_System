@@ -25,6 +25,8 @@ async function selectSemester(page: Page) {
 
 async function pick(page: Page, testid: string, text: string) {
   await page.getByTestId(testid).click()
+  // 先打字篩選:選單只畫出看得到的選項,新增的科目排在範本科目後面(v1.9.15 照順序排)
+  await page.keyboard.type(text)
   await page.locator('.n-base-select-option', { hasText: text }).last().click()
 }
 

@@ -228,7 +228,7 @@ def expand_covers(db: Session, leave: LeaveRequest) -> list[HomeroomCover]:
         select(ClassUnit).where(
             ClassUnit.semester_id == leave.semester_id,
             ClassUnit.homeroom_teacher_id == leave.teacher_id,
-        ).order_by(ClassUnit.name)
+        ).order_by(ClassUnit.grade, ClassUnit.sort_order, ClassUnit.name)
     ))
     if not classes:
         return []

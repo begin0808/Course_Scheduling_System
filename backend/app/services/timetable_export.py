@@ -364,7 +364,7 @@ def build_grid(db: Session, semester_id: int, view: str, target_id: int) -> tupl
 def _classes(db: Session, semester_id: int) -> list[ClassUnit]:
     return list(db.scalars(
         select(ClassUnit).where(ClassUnit.semester_id == semester_id)
-        .order_by(ClassUnit.grade, ClassUnit.name)
+        .order_by(ClassUnit.grade, ClassUnit.sort_order, ClassUnit.name)
     ))
 
 
@@ -377,7 +377,7 @@ def _teachers(db: Session, semester_id: int) -> list[Teacher]:
     return list(db.scalars(
         select(Teacher).where(
             Teacher.semester_id == semester_id, Teacher.is_active.is_(True)
-        ).order_by(Teacher.name)
+        ).order_by(Teacher.sort_order, Teacher.name)
     ))
 
 

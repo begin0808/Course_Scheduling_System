@@ -96,7 +96,7 @@ def options(db: Session, cover: HomeroomCover) -> list[CoverOption]:
             ClassUnit.semester_id == cover.semester_id,
             ClassUnit.grade == cover.grade,
             ClassUnit.homeroom_teacher_id.isnot(None),
-        ).order_by(ClassUnit.name)
+        ).order_by(ClassUnit.grade, ClassUnit.sort_order, ClassUnit.name)
     )
     for klass in same_grade:
         tid = klass.homeroom_teacher_id

@@ -62,7 +62,7 @@ def target_text(db: Session, s: DaySwap) -> str:
     """「全校」「七年級」「801、802」(與停課日同一套寫法)。"""
     all_classes = list(db.scalars(
         select(ClassUnit).where(ClassUnit.semester_id == s.semester_id)
-        .order_by(ClassUnit.grade, ClassUnit.name)))
+        .order_by(ClassUnit.grade, ClassUnit.sort_order, ClassUnit.name)))
     return suspension_service.target_text(s, all_classes)
 
 
