@@ -62,19 +62,25 @@ def upgrade() -> None:
         op.add_column(
             table, sa.Column("sort_order", sa.Integer(), nullable=False, server_default="0"))
 
+    # 用 SQLAlchemy 組查詢(不用字串拼 SQL):表名雖然是上面寫死的,這樣源碼檢測也不會誤判
     bind = op.get_bind()
     for table in _TABLES:
-        grade = "grade" if table == "class_units" else "0"
-        rows = bind.execute(sa.text(
-            f"SELECT id, semester_id, {grade} AS grade, name FROM {table}")).all()
+        cols = ["id", "semester_id", "name", "sort_order"]
+        if table == "class_units":
+            cols.append("grade")
+        t = sa.table(table, *(sa.column(c) for c in cols))
+        grade = t.c.grade if table == "class_units" else sa.literal(0)
+        rows = bind.execute(
+            sa.select(t.c.id, t.c.semester_id, grade.label("grade"), t.c.name)).all()
         by_semester: dict[int, list] = {}
         for r in rows:
             by_semester.setdefault(r.semester_id, []).append(r)
+        stmt = (sa.update(t).where(t.c.id == sa.bindparam("row_id"))
+                .values(sort_order=sa.bindparam("no")))
         for members in by_semester.values():
-            members.sort(key=lambda r: (r.grade, _natural_key(r.name), r.id))
-            for no, r in enumerate(members, start=1):
-                bind.execute(sa.text(f"UPDATE {table} SET sort_order = :no WHERE id = :id"),
-                             {"no": no, "id": r.id})
+            members.sort(key=lambda r: (r.grade or 0, _natural_key(r.name), r.id))
+            bind.execute(stmt, [{"no": no, "row_id": r.id}
+                                for no, r in enumerate(members, start=1)])
 
 
 def downgrade() -> None:
