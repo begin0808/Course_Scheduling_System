@@ -8,6 +8,7 @@ import {
   TRACK_LABELS, createClassUnit, deleteClassUnit, listClassUnits, listTeachers, updateClassUnit,
 } from '@/api/basedata'
 import type { ClassTrack, ClassUnit, Teacher } from '@/api/basedata'
+import { useReorder } from './useReorder'
 import { getSemester } from '@/api/semesters'
 import type { PeriodTable } from '@/api/semesters'
 
@@ -42,6 +43,12 @@ onMounted(async () => {
   await reload()
 })
 
+// 班級一律先依年級排,所以只在同一年級裡前後調
+const { positionOf, groupSize, canMove, move, moveTo } = useReorder(
+  'class-units', items, reload, (a, b) => a.grade === b.grade)
+const position = ref<number | null>(null)
+const editingGrade = ref<number | null>(null)
+
 const show = ref(false)
 const editingId = ref<number | null>(null)
 const form = ref<{
@@ -70,6 +77,8 @@ function openEdit(c: ClassUnit) {
     student_count: c.student_count, homeroom_teacher_id: c.homeroom_teacher_id,
     period_table_id: c.period_table_id ?? null,
   }
+  position.value = positionOf(c.id)
+  editingGrade.value = c.grade
   show.value = true
 }
 
@@ -88,8 +97,13 @@ async function save() {
     period_table_id: showPeriodTable.value ? form.value.period_table_id : null,
   }
   try {
-    if (editingId.value) await updateClassUnit(editingId.value, body)
-    else await createClassUnit(props.semesterId, body)
+    if (editingId.value) {
+      await updateClassUnit(editingId.value, body)
+      // 改了年級就換到另一組,原本那一組的位置不適用
+      if (position.value && body.grade === editingGrade.value) {
+        await moveTo(editingId.value, position.value)
+      }
+    } else await createClassUnit(props.semesterId, body)
     show.value = false
     message.success('已儲存')
     await reload()
@@ -119,12 +133,26 @@ async function remove(c: ClassUnit) {
     <table class="data-table">
       <thead>
         <tr>
-          <th>年級</th><th>班名</th><th>學制</th><th>群科</th><th>導師</th>
+          <th class="order">順序</th><th>年級</th><th>班名</th><th>學制</th><th>群科</th><th>導師</th>
           <th v-if="showPeriodTable">節次表</th><th>人數</th><th>操作</th>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="c in items" :key="c.id">
+        <tr v-for="c in items" :key="c.id" data-testid="class-row">
+          <td class="order">
+            <n-button
+              size="tiny" quaternary :disabled="!canMove(c.id, -1)" :data-testid="`class-up-${c.name}`"
+              title="往上移(同一年級裡)" @click="move(c.id, -1)"
+            >
+              ↑
+            </n-button>
+            <n-button
+              size="tiny" quaternary :disabled="!canMove(c.id, 1)" :data-testid="`class-down-${c.name}`"
+              title="往下移(同一年級裡)" @click="move(c.id, 1)"
+            >
+              ↓
+            </n-button>
+          </td>
           <td>{{ c.grade }}</td>
           <td>{{ c.name }}</td>
           <td>{{ TRACK_LABELS[c.track] }}</td>
@@ -143,7 +171,7 @@ async function remove(c: ClassUnit) {
           </td>
         </tr>
         <tr v-if="items.length === 0">
-          <td :colspan="showPeriodTable ? 8 : 7"><n-text depth="3">尚無班級</n-text></td>
+          <td :colspan="showPeriodTable ? 9 : 8"><n-text depth="3">尚無班級</n-text></td>
         </tr>
       </tbody>
     </table>
@@ -186,6 +214,12 @@ async function remove(c: ClassUnit) {
         </template>
         <n-text>人數(選填)</n-text>
         <n-input-number v-model:value="form.student_count" :min="0" />
+        <template v-if="editingId && form.grade === editingGrade">
+          <n-text>順序:在 {{ form.grade }} 年級裡排第幾個(共 {{ groupSize(editingId) }} 班)</n-text>
+          <n-input-number
+            v-model:value="position" :min="1" :max="groupSize(editingId)" data-testid="class-position"
+          />
+        </template>
         <n-button type="primary" data-testid="class-save" @click="save">儲存</n-button>
       </n-space>
     </n-modal>
@@ -196,4 +230,5 @@ async function remove(c: ClassUnit) {
 .data-table { border-collapse: collapse; width: 100%; }
 .data-table th, .data-table td { border: 1px solid var(--n-border-color, #e0e0e0); padding: 8px 10px; text-align: left; }
 .data-table th { background: rgba(128,128,128,0.08); font-weight: 600; }
+.data-table .order { width: 64px; white-space: nowrap; padding: 4px; }
 </style>

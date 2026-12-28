@@ -4,7 +4,7 @@
 """
 
 import enum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     Boolean,
@@ -14,8 +14,11 @@ from sqlalchemy import (
     String,
     Table,
     UniqueConstraint,
+    event,
+    func,
+    select,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
 
 from app.core.db import Base
 
@@ -68,6 +71,8 @@ class Subject(Base):
         ForeignKey("semesters.id", ondelete="CASCADE"), index=True
     )
     name: Mapped[str] = mapped_column(String(64))
+    # 排列順序(v1.9.15):小的在前;新增時沒給就排到這學期最後(見 _assign_sort_order)
+    sort_order: Mapped[int] = mapped_column(Integer, server_default="0")
     domain: Mapped[str | None] = mapped_column(String(64), nullable=True)  # 領域/群別
     required_room_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
     default_block_size: Mapped[int] = mapped_column(Integer, default=1)  # 預設連堂長度(1=不連堂)
@@ -93,6 +98,8 @@ class Teacher(Base):
         ForeignKey("semesters.id", ondelete="CASCADE"), index=True
     )
     name: Mapped[str] = mapped_column(String(32))
+    # 排列順序(v1.9.15):小的在前;新增時沒給就排到這學期最後(見 _assign_sort_order)
+    sort_order: Mapped[int] = mapped_column(Integer, server_default="0")
     id_last4: Mapped[str | None] = mapped_column(String(4), nullable=True)  # 身分證末四碼(軟性識別)
     base_periods: Mapped[int] = mapped_column(Integer, default=0)  # 基本鐘點
     admin_title: Mapped[str | None] = mapped_column(String(32), nullable=True)  # 行政職稱
@@ -140,6 +147,8 @@ class Room(Base):
         ForeignKey("semesters.id", ondelete="CASCADE"), index=True
     )
     name: Mapped[str] = mapped_column(String(64))
+    # 排列順序(v1.9.15):小的在前;新增時沒給就排到這學期最後(見 _assign_sort_order)
+    sort_order: Mapped[int] = mapped_column(Integer, server_default="0")
     room_type: Mapped[str] = mapped_column(String(20), default=RoomType.normal.value)
     capacity: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
@@ -160,6 +169,8 @@ class ClassUnit(Base):
     )
     grade: Mapped[int] = mapped_column(Integer)       # 年級
     name: Mapped[str] = mapped_column(String(32))     # 班名
+    # 排列順序(v1.9.15):小的在前;新增時沒給就排到這學期最後(見 _assign_sort_order)
+    sort_order: Mapped[int] = mapped_column(Integer, server_default="0")
     track: Mapped[str] = mapped_column(String(20))    # 學制標籤
     department: Mapped[str | None] = mapped_column(String(32), nullable=True)  # 群科(技高)
     student_count: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 人數
@@ -172,3 +183,34 @@ class ClassUnit(Base):
     )
 
     homeroom_teacher: Mapped[Teacher | None] = relationship(lazy="selectin")
+
+
+# ── 排列順序(v1.9.15)──────────────────────────────
+ORDERED_MODELS: tuple[type, ...] = (Subject, Teacher, Room, ClassUnit)
+
+
+@event.listens_for(Session, "before_flush")
+def _assign_sort_order(session: Session, _ctx: object, _instances: object) -> None:
+    """新增的教師/科目/場地/班級沒給排序,就接在同學期最後一個後面。
+
+    寫在 flush 前而不是各個 API 裡:手動新增、Excel 匯入、範本建科目、示範資料、
+    複製學期……建立的路徑很多,集中在這裡才不會漏。session.new 照加入的順序,
+    所以 Excel 匯入就是檔案裡的順序。
+    """
+    pending: list[Any] = [
+        o for o in session.new
+        if isinstance(o, ORDERED_MODELS) and getattr(o, "sort_order", None) is None
+    ]
+    if not pending:
+        return
+    next_no: dict[tuple[type, int | None], int] = {}
+    with session.no_autoflush:
+        for obj in pending:
+            cls: Any = type(obj)
+            key = (cls, obj.semester_id)
+            if key not in next_no:
+                current = session.scalar(
+                    select(func.max(cls.sort_order)).where(cls.semester_id == obj.semester_id))
+                next_no[key] = (current or 0) + 1
+            obj.sort_order = next_no[key]
+            next_no[key] += 1

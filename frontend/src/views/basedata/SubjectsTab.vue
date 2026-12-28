@@ -10,6 +10,7 @@ import {
   listSubjects, updateSubject,
 } from '@/api/basedata'
 import type { HrOption, RoomType, Subject } from '@/api/basedata'
+import { useReorder } from './useReorder'
 
 const props = defineProps<{ semesterId: number }>()
 const message = useMessage()
@@ -63,6 +64,9 @@ async function reload() {
 }
 onMounted(reload)
 
+const { positionOf, groupSize, canMove, move, moveTo } = useReorder('subjects', items, reload)
+const position = ref<number | null>(null)
+
 const show = ref(false)
 const editingId = ref<number | null>(null)
 const form = ref<{
@@ -96,6 +100,7 @@ function openEdit(s: Subject) {
     is_major: s.is_major, hr: stored ?? guess,
   }
   hrIsGuess.value = !stored && !!guess
+  position.value = positionOf(s.id)
   show.value = true
 }
 function onHrChange(v: string | null) {
@@ -121,8 +126,10 @@ async function save() {
     hr_sub_subject: hrSub ?? null,
   }
   try {
-    if (editingId.value) await updateSubject(editingId.value, body)
-    else await createSubject(props.semesterId, body)
+    if (editingId.value) {
+      await updateSubject(editingId.value, body)
+      if (position.value) await moveTo(editingId.value, position.value)
+    } else await createSubject(props.semesterId, body)
     show.value = false
     message.success('已儲存')
     await reload()
@@ -152,12 +159,26 @@ async function remove(s: Subject) {
     <table class="data-table">
       <thead>
         <tr>
-          <th>名稱</th><th>領域/群別</th><th>需要場地</th><th>預設連堂</th><th>主科</th>
+          <th class="order">順序</th><th>名稱</th><th>領域/群別</th><th>需要場地</th><th>預設連堂</th><th>主科</th>
           <th>人資網對應</th><th>操作</th>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="s in items" :key="s.id">
+        <tr v-for="s in items" :key="s.id" data-testid="sub-row">
+          <td class="order">
+            <n-button
+              size="tiny" quaternary :disabled="!canMove(s.id, -1)" :data-testid="`sub-up-${s.name}`"
+              title="往上移" @click="move(s.id, -1)"
+            >
+              ↑
+            </n-button>
+            <n-button
+              size="tiny" quaternary :disabled="!canMove(s.id, 1)" :data-testid="`sub-down-${s.name}`"
+              title="往下移" @click="move(s.id, 1)"
+            >
+              ↓
+            </n-button>
+          </td>
           <td>{{ s.name }}</td>
           <td>{{ s.domain || '—' }}</td>
           <td>{{ s.required_room_type ? ROOM_TYPE_LABELS[s.required_room_type] : '不限' }}</td>
@@ -186,7 +207,7 @@ async function remove(s: Subject) {
             </n-space>
           </td>
         </tr>
-        <tr v-if="items.length === 0"><td colspan="7"><n-text depth="3">尚無科目</n-text></td></tr>
+        <tr v-if="items.length === 0"><td colspan="8"><n-text depth="3">尚無科目</n-text></td></tr>
       </tbody>
     </table>
 
@@ -212,6 +233,12 @@ async function remove(s: Subject) {
         <n-text v-if="hrIsGuess" depth="3" style="font-size: 12px" data-testid="sub-hr-guess">
           這是系統依科目名稱自動對應的,按「儲存」就會記下來;不對的話請重選。
         </n-text>
+        <template v-if="editingId">
+          <n-text>順序:排第幾個(共 {{ groupSize(editingId) }} 個)</n-text>
+          <n-input-number
+            v-model:value="position" :min="1" :max="groupSize(editingId)" data-testid="sub-position"
+          />
+        </template>
         <n-button type="primary" data-testid="sub-save" @click="save">儲存</n-button>
       </n-space>
     </n-modal>
@@ -222,4 +249,5 @@ async function remove(s: Subject) {
 .data-table { border-collapse: collapse; width: 100%; }
 .data-table th, .data-table td { border: 1px solid var(--n-border-color, #e0e0e0); padding: 8px 10px; text-align: left; }
 .data-table th { background: rgba(128,128,128,0.08); font-weight: 600; }
+.data-table .order { width: 64px; white-space: nowrap; padding: 4px; }
 </style>

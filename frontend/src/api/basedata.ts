@@ -14,6 +14,8 @@ export interface Subject {
   id: number
   semester_id: number
   name: string
+  /** 排列順序(v1.9.15):小的在前 */
+  sort_order?: number
   domain: string | null
   required_room_type: RoomType | null
   default_block_size: number
@@ -48,6 +50,8 @@ export interface Teacher {
   id: number
   semester_id: number
   name: string
+  /** 排列順序(v1.9.15):小的在前 */
+  sort_order?: number
   base_periods: number
   admin_title: string | null
   admin_reduction: number
@@ -74,6 +78,8 @@ export interface Room {
   id: number
   semester_id: number
   name: string
+  /** 排列順序(v1.9.15):小的在前 */
+  sort_order?: number
   room_type: RoomType
   capacity: number | null
   subjects: SubjectBrief[]
@@ -83,12 +89,39 @@ export interface ClassUnit {
   semester_id: number
   grade: number
   name: string
+  /** 排列順序(v1.9.15):小的在前 */
+  sort_order?: number
   track: ClassTrack
   department: string | null
   student_count: number | null
   homeroom_teacher_id: number | null
   homeroom_teacher: SubjectBrief | null
   period_table_id: number | null
+}
+
+/** 調整順序(v1.9.15):照 ids 的先後重排這幾筆,其他資料位置不動 */
+export type SortKind = 'subjects' | 'teachers' | 'rooms' | 'class-units'
+export const setSortOrder = (kind: SortKind, ids: number[]) =>
+  request<void>('PUT', '/sort-order', { kind, ids })
+
+/**
+ * 把清單裡某一筆移到新位置,回傳新的 id 順序(給 setSortOrder)。
+ * sameGroup:只能在同一組裡移動(班級只能在同一年級裡前後調)。
+ */
+export function movedIds<T extends { id: number }>(
+  items: T[], id: number, target: number, sameGroup?: (a: T, b: T) => boolean,
+): number[] | null {
+  const from = items.findIndex((x) => x.id === id)
+  if (from < 0) return null
+  let members = items
+  if (sameGroup) members = items.filter((x) => sameGroup(x, items[from]))
+  const pos = members.findIndex((x) => x.id === id)
+  const to = Math.max(0, Math.min(members.length - 1, target))
+  if (to === pos) return null
+  const ids = members.map((x) => x.id)
+  ids.splice(pos, 1)
+  ids.splice(to, 0, id)
+  return ids
 }
 
 export const ROOM_TYPE_LABELS: Record<RoomType, string> = {

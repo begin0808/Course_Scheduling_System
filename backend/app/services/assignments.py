@@ -163,7 +163,8 @@ def teacher_loads(db: Session, semester_id: int) -> list[dict]:
     for tid, periods, parity in rows:
         assigned_by[tid] = assigned_by.get(tid, 0.0) + weekly_load(periods, parity)
     teachers = db.scalars(
-        select(Teacher).where(Teacher.semester_id == semester_id).order_by(Teacher.name)
+        select(Teacher).where(Teacher.semester_id == semester_id)
+        .order_by(Teacher.sort_order, Teacher.name)
     )
     limit = settings_service.max_overtime(db)
     # 寒暑假輔導(v1.4.22)不管基本鐘點與超鐘點:上幾節給幾節
@@ -253,7 +254,7 @@ def class_loads(db: Session, semester_id: int) -> list[dict]:
             assigned_by[cid] = assigned_by.get(cid, 0) + consumption[uid]
     classes = db.scalars(
         select(ClassUnit).where(ClassUnit.semester_id == semester_id)
-        .order_by(ClassUnit.grade, ClassUnit.name)
+        .order_by(ClassUnit.grade, ClassUnit.sort_order, ClassUnit.name)
     )
     out: list[dict] = []
     for c in classes:

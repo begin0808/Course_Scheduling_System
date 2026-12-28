@@ -110,7 +110,7 @@ def _error(e: SwapError) -> HTTPException:
 def _roster(db: Session, semester_id: int, w: HomeroomWindow | None) -> list[RosterRow]:
     classes = db.scalars(select(ClassUnit).where(
         ClassUnit.semester_id == semester_id, ClassUnit.track == ClassTrack.elementary.value,
-    ).order_by(ClassUnit.grade, ClassUnit.name)).all()
+    ).order_by(ClassUnit.grade, ClassUnit.sort_order, ClassUnit.name)).all()
     counts: dict[int, int] = {}
     if w is not None:
         counts = dict(db.execute(

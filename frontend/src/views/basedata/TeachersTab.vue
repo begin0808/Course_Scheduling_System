@@ -13,6 +13,7 @@ import type {
   BindableAccount, Subject, Teacher, TeacherAccount, TeacherDeleteImpact,
 } from '@/api/basedata'
 import TeacherTimeRules from './TeacherTimeRules.vue'
+import { useReorder } from './useReorder'
 import InitialPasswords from '@/components/InitialPasswords.vue'
 import type { InitialAccount } from '@/components/InitialPasswords.vue'
 
@@ -43,6 +44,9 @@ onMounted(async () => {
   subjects.value = await listSubjects(props.semesterId)
   await reload()
 })
+
+const { positionOf, groupSize, canMove, move, moveTo } = useReorder('teachers', items, reload)
+const position = ref<number | null>(null)
 
 const show = ref(false)
 const editingId = ref<number | null>(null)
@@ -164,6 +168,7 @@ async function openEdit(t: Teacher) {
   newUsername.value = ''
   newPassword.value = null
   await Promise.all([loadAccounts(t.id), t.user_id ? loadBoundAccount(t.id) : Promise.resolve()])
+  position.value = positionOf(t.id)
   show.value = true
 }
 
@@ -180,8 +185,10 @@ async function save() {
     line_id: form.value.line_id || null,
   }
   try {
-    if (editingId.value) await updateTeacher(editingId.value, body)
-    else await createTeacher(props.semesterId, body)
+    if (editingId.value) {
+      await updateTeacher(editingId.value, body)
+      if (position.value) await moveTo(editingId.value, position.value)
+    } else await createTeacher(props.semesterId, body)
     show.value = false
     message.success('已儲存')
     await reload()
@@ -242,10 +249,24 @@ function openRules(t: Teacher) {
 
     <table class="data-table">
       <thead>
-        <tr><th>姓名</th><th>任教科目</th><th>基本鐘點</th><th>行政</th><th>帳號</th><th>狀態</th><th>操作</th></tr>
+        <tr><th class="order">順序</th><th>姓名</th><th>任教科目</th><th>基本鐘點</th><th>行政</th><th>帳號</th><th>狀態</th><th>操作</th></tr>
       </thead>
       <tbody>
-        <tr v-for="t in items" :key="t.id">
+        <tr v-for="t in items" :key="t.id" data-testid="teacher-row">
+          <td class="order">
+            <n-button
+              size="tiny" quaternary :disabled="!canMove(t.id, -1)" :data-testid="`teacher-up-${t.name}`"
+              title="往上移" @click="move(t.id, -1)"
+            >
+              ↑
+            </n-button>
+            <n-button
+              size="tiny" quaternary :disabled="!canMove(t.id, 1)" :data-testid="`teacher-down-${t.name}`"
+              title="往下移" @click="move(t.id, 1)"
+            >
+              ↓
+            </n-button>
+          </td>
           <td>
             {{ t.name }}
             <n-tag v-if="t.is_external" size="tiny" type="warning" style="margin-left: 4px">外聘</n-tag>
@@ -296,7 +317,7 @@ function openRules(t: Teacher) {
             </n-space>
           </td>
         </tr>
-        <tr v-if="items.length === 0"><td colspan="7"><n-text depth="3">尚無教師</n-text></td></tr>
+        <tr v-if="items.length === 0"><td colspan="8"><n-text depth="3">尚無教師</n-text></td></tr>
       </tbody>
     </table>
 
@@ -413,6 +434,12 @@ function openRules(t: Teacher) {
           </template>
         </template>
 
+        <template v-if="editingId">
+          <n-text>順序:排第幾個(共 {{ groupSize(editingId) }} 位)</n-text>
+          <n-input-number
+            v-model:value="position" :min="1" :max="groupSize(editingId)" data-testid="teacher-position"
+          />
+        </template>
         <n-button type="primary" data-testid="teacher-save" @click="save">儲存</n-button>
       </n-space>
     </n-modal>
@@ -438,4 +465,5 @@ function openRules(t: Teacher) {
 .data-table { border-collapse: collapse; width: 100%; }
 .data-table th, .data-table td { border: 1px solid var(--n-border-color, #e0e0e0); padding: 8px 10px; text-align: left; }
 .data-table th { background: rgba(128,128,128,0.08); font-weight: 600; }
+.data-table .order { width: 64px; white-space: nowrap; padding: 4px; }
 </style>

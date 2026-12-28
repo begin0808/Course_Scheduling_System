@@ -247,7 +247,7 @@
     <div class="brand">
       <span class="mark">排課與調代課系統</span>
     </div>
-    <div class="brand"><span class="sub">教學組長操作手冊 · 對應 v1.9.14</span></div>
+    <div class="brand"><span class="sub">教學組長操作手冊 · 對應 v1.9.15</span></div>
     <div class="grp">本手冊章節</div>
     <nav id="toc">
       <a href="#intro"><span class="n">00</span>如何使用本手冊</a>
@@ -289,7 +289,7 @@
           <span class="chip">繁體中文 · 台灣教務用語</span>
           <span class="chip">單校自架 · 資料不出校</span>
           <span class="chip">開源免費(AGPL-3.0)</span>
-          <span class="chip">對應系統 v1.9.14 · 更新於 2026-12-25</span>
+          <span class="chip">對應系統 v1.9.15 · 更新於 2026-12-28</span>
           <a class="chip pdf-dl" href="https://github.com/begin0808/Course_Scheduling_System/releases/latest/download/Course_Scheduling_System-manual.pdf">📄 下載 PDF 版(A4,可列印)</a>
         </div>
       </header>
@@ -421,6 +421,14 @@
             <li>既有教師的<strong>登入帳號不會在匯入時建立</strong>(避免誤建);要補帳號請用教師編輯畫面的「建立登入帳號」。</li>
           </ul>
           <p>不勾這個選項時維持原本的行為:遇到既有教師視為重複、整批不匯入。</p></div>
+
+        <div class="cal tip"><div class="lab">🔢 清單的順序、班名與節次表名稱(v1.9.15)</div>
+          <ul>
+            <li><strong>順序</strong>:教師、班級、科目、場地的清單,以及下拉選單、全校總表、匯出的課表,都照「順序」排。<strong>Excel 匯入照檔案裡的先後</strong>,照名冊的順序匯入就好;之後要調,在清單最左邊按 <b>↑ ↓</b>,或按「編輯」填「排第幾個」直接移過去。班級一律先依年級排,只在同一年級裡前後調。從舊版升級上來的資料,系統會先照「甲乙丙、一二三、1 2 3」的順序排好。</li>
+            <li><strong>班名不能重複</strong>:課表、通知單和 Excel 匯入都只寫班名、也用班名找班級,所以同一學期的班名不能一樣。一到六年級都有甲班時,請寫成「一甲」「二甲」(或「1年甲班」)。</li>
+            <li><strong>節次表名稱</strong>:新增節次表時名稱自己填(下面列了常用的名稱,點一下就填入);已經建好的節次表,在 <span class="path"><b>基礎資料</b><i>›</i><b>學期與節次表</b></span> 按「<b>改名</b>」。</li>
+          </ul>
+        </div>
 
         <div class="cal tip"><div class="lab">💡 只想先試玩?最小資料組</div>
           <p>選一個學制範本(科目與節次表會自動帶入),再手動加 <strong>3~5 位教師、2~3 個班級、幾筆配課</strong>,就足以體驗完整流程。真實全校資料等你決定採用後再匯入。</p>
@@ -1064,8 +1072,8 @@
         </div>
 
         <div class="foot">
-          <p>排課與調代課系統 · 教學組長操作手冊 · 對應 v1.9.14 · 開源免費(AGPL-3.0)· 單校自架</p>
-          <p>本手冊隨系統版本更新;截圖對應系統 v1.7.3,文字內容已更新至 v1.9.14(最後更新:2026-12-25)。</p>
+          <p>排課與調代課系統 · 教學組長操作手冊 · 對應 v1.9.15 · 開源免費(AGPL-3.0)· 單校自架</p>
+          <p>本手冊隨系統版本更新;截圖對應系統 v1.7.3,文字內容已更新至 v1.9.15(最後更新:2026-12-28)。</p>
         </div>
       </section>
 

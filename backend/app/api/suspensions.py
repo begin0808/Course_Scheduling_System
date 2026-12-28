@@ -31,7 +31,7 @@ MAX_DAYS = 180   # 和單張假單同一個上限,擋住手殘輸入的 2099 年
 def _classes(db: Session, semester_id: int) -> list[ClassUnit]:
     return list(db.scalars(
         select(ClassUnit).where(ClassUnit.semester_id == semester_id)
-        .order_by(ClassUnit.grade, ClassUnit.name)))
+        .order_by(ClassUnit.grade, ClassUnit.sort_order, ClassUnit.name)))
 
 
 def _out(s: ClassSuspension, all_classes: list[ClassUnit]) -> SuspensionOut:

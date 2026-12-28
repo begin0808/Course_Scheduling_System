@@ -106,7 +106,7 @@ def _columns(db: Session, semester_id: int) -> list[TeacherCol]:
     homeroom: dict[int, tuple[int, str]] = {}
     for rank, c in enumerate(db.scalars(
         select(ClassUnit).where(ClassUnit.semester_id == semester_id)
-        .order_by(ClassUnit.grade, ClassUnit.name)
+        .order_by(ClassUnit.grade, ClassUnit.sort_order, ClassUnit.name)
     )):
         if c.homeroom_teacher_id is not None and c.homeroom_teacher_id not in homeroom:
             homeroom[c.homeroom_teacher_id] = (rank, c.name)

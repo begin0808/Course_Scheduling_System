@@ -1,5 +1,7 @@
 """基礎資料(教師/科目/場地/班級)schema。"""
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.validators import is_valid_email
@@ -25,8 +27,17 @@ class SubjectBrief(BaseModel):
     name: str
 
 
+class SortOrderIn(BaseModel):
+    """調整順序(v1.9.15):照 ids 的先後重新排列這幾筆,其他資料位置不動。"""
+
+    kind: Literal["subjects", "teachers", "rooms", "class-units"]
+    ids: list[int] = Field(min_length=1, max_length=2000)
+
+
 class SubjectIn(BaseModel):
     name: str = Field(min_length=1, max_length=64)
+    # 排列順序(v1.9.15):小的在前;新增不給就排到最後,修改不給就不變
+    sort_order: int | None = Field(default=None, ge=0, le=99999)
     domain: str | None = Field(default=None, max_length=64)
     required_room_type: RoomType | None = None
     default_block_size: int = Field(default=1, ge=1, le=8)
@@ -42,11 +53,14 @@ class SubjectOut(SubjectIn):
     model_config = ConfigDict(from_attributes=True)
     id: int
     semester_id: int
+    sort_order: int = 0
 
 
 # ── 教師 ──────────────────────────────
 class TeacherIn(BaseModel):
     name: str = Field(min_length=1, max_length=32)
+    # 排列順序(v1.9.15):小的在前;新增不給就排到最後,修改不給就不變
+    sort_order: int | None = Field(default=None, ge=0, le=99999)
     id_last4: str | None = Field(default=None, max_length=4)
     base_periods: int = Field(default=0, ge=0)
     admin_title: str | None = Field(default=None, max_length=32)
@@ -70,6 +84,7 @@ class TeacherOut(BaseModel):
     id: int
     semester_id: int
     name: str
+    sort_order: int = 0
     id_last4: str | None
     base_periods: int
     admin_title: str | None
@@ -146,6 +161,8 @@ class TeacherTimeRuleOut(TeacherTimeRuleIn):
 # ── 場地 ──────────────────────────────
 class RoomIn(BaseModel):
     name: str = Field(min_length=1, max_length=64)
+    # 排列順序(v1.9.15):小的在前;新增不給就排到最後,修改不給就不變
+    sort_order: int | None = Field(default=None, ge=0, le=99999)
     room_type: RoomType = RoomType.normal
     capacity: int | None = Field(default=None, ge=0)
     subject_ids: list[int] = []
@@ -156,6 +173,7 @@ class RoomOut(BaseModel):
     id: int
     semester_id: int
     name: str
+    sort_order: int = 0
     room_type: RoomType
     capacity: int | None
     subjects: list[SubjectBrief] = []
@@ -165,6 +183,8 @@ class RoomOut(BaseModel):
 class ClassUnitIn(BaseModel):
     grade: int = Field(ge=1, le=12)
     name: str = Field(min_length=1, max_length=32)
+    # 排列順序(v1.9.15):小的在前;新增不給就排到最後,修改不給就不變
+    sort_order: int | None = Field(default=None, ge=0, le=99999)
     track: ClassTrack
     department: str | None = Field(default=None, max_length=32)
     student_count: int | None = Field(default=None, ge=0)
@@ -177,6 +197,7 @@ class ClassUnitOut(BaseModel):
     id: int
     semester_id: int
     grade: int
+    sort_order: int = 0
     name: str
     track: ClassTrack
     department: str | None
