@@ -289,7 +289,7 @@
           <span class="chip">繁體中文 · 台灣教務用語</span>
           <span class="chip">單校自架 · 資料不出校</span>
           <span class="chip">開源免費(AGPL-3.0)</span>
-          <span class="chip">對應系統 v1.9.16 · 更新於 2026-12-28</span>
+          <span class="chip">對應系統 v1.9.16 · 更新於 2026-12-29</span>
           <a class="chip pdf-dl" href="https://github.com/begin0808/Course_Scheduling_System/releases/latest/download/Course_Scheduling_System-manual.pdf">📄 下載 PDF 版(A4,可列印)</a>
         </div>
       </header>
@@ -317,6 +317,8 @@
           <li><a href="https://youtu.be/1BSfAclnz_g" target="_blank" rel="noopener">12 排課工作台手動微調</a>(第 5 章)</li>
           <li><a href="https://youtu.be/LJ0MWbtokv0" target="_blank" rel="noopener">13 Email 通知設定</a>(第 10 章)</li>
           <li><a href="https://youtu.be/_eNLlI41ARg" target="_blank" rel="noopener">14 導師調整課表</a>(第 6 章,國小)</li>
+          <li><a href="https://youtu.be/jpspREQUGHI" target="_blank" rel="noopener">15 節次表進階設定</a>(第 2 章、第 11 章)</li>
+          <li><a href="https://youtu.be/AOHovLWEhvM" target="_blank" rel="noopener">16 學期中導入課表</a>(第 5 章)</li>
         </ol>
         <p><a class="vid" href="https://www.youtube.com/playlist?list=PLMemgzrSRoas" target="_blank" rel="noopener">▶ 完整播放清單(YouTube)</a></p>
 
@@ -436,6 +438,8 @@
 
         <div class="cal note"><div class="lab">📌 注意:節次表不用自己從零建</div>
           <p>你選學制範本時,系統會自動帶入該學制的<strong>預設節次表</strong>(例如國小 40 分鐘、含週三下午不排課)。你只需要在精靈裡確認、微調,不必手工排每一節。</p>
+          <p>要改上下課時間、把固定時段留給社團,或不同年級用不同的節次表,看這支影片:</p>
+          <p><a class="vid" href="https://youtu.be/jpspREQUGHI" target="_blank" rel="noopener">▶ 看示範影片:15 節次表進階設定</a></p>
         </div>
       </section>
 
@@ -533,6 +537,7 @@
         <figure class="shot"><img src="manual-img/19-workbench-grade.png" alt="排課工作台的年級檢視:七年級 701、702、703 的課表並排,右側是這個年級的未排課務" loading="lazy"><figcaption><b>年級檢視</b>(v1.7.3):同一年級各班的課表並排,右側卡片寫出是哪一班的課</figcaption></figure>
         <div class="cal tip"><div class="lab">💡 提示</div><p>手動排課適合「補幾節」或「照校內慣例微調」。想一次把整週排滿,直接用下一章的<strong>自動排課</strong>,再回工作台微調通常最省力。</p></div>
         <div class="cal tip"><div class="lab">📥 學期中才開始用?匯入已排好的課表(v1.9.12)</div><p>課表已經排好、在上課了,不必在工作台一節一節拖。先匯入科目、教師、班級(場地在「場地」頁建立),再到 <span class="path"><b>基礎資料</b><i>›</i><b>批次匯入</b></span> 選「<strong>課表</strong>」,下載範本,把原本的課表整理成<strong>一節一列</strong>:班級、星期、節次、科目、教師(協同教學用、分隔,第一位是主教),場地可不填。星期填「一」「週一」或 1 都可以;節次填<strong>第幾節的數字</strong>(早自習、午休不算),或節次表上的名稱如「第一節」。</p>
+          <p><a class="vid" href="https://youtu.be/AOHovLWEhvM" target="_blank" rel="noopener">▶ 看示範影片:16 學期中導入課表</a></p>
           <ul>
             <li>匯入後會建立一份新的草稿「<strong>匯入課表</strong>」,課<strong>全部鎖定</strong>;配課從課表<strong>自動產生</strong>(同一班、同科目、同一組老師算一筆,節數就是出現幾次),已經有一樣的配課就沿用。</li>
             <li>名稱對不上(班級、科目、教師、場地要和系統裡的一樣)、星期或節次看不懂,會一次列出是哪幾列,<strong>整份不匯入</strong>,改好再上傳。</li>
@@ -983,6 +988,7 @@
         <div class="cal note"><div class="lab">📌 注意</div><p>教師課表與教師的通知單只能照一套節次表畫格線,另一部的課會<strong>在格子裡另外標出實際時間</strong>(如「11:10–11:50」),請以格子裡的時間為準。兩部的<strong>節數可以不同</strong>(例如國中七節、高中八節):跨部老師的課表會自動多出第八節那一列,通知單則照節數多的那一套畫。兩套共同的部分請維持<strong>相同的順序</strong>(都有早自習、上午都是四節這樣),另一部的課才會落在對應的那一列。系統不考慮兩部之間的移動時間;需要的話,用教師的「不可排時段」自行保留。</p></div>
 
         <h4>Q. 某些年級有幾節不排課(例如低年級週三第三、四節,高年級第五、六節),要在哪裡設定?</h4>
+        <p><a class="vid" href="https://youtu.be/jpspREQUGHI" target="_blank" rel="noopener">▶ 看示範影片:15 節次表進階設定</a></p>
         <p>讓這幾個年級用<strong>另一套節次表</strong>(v1.9.3 起可以直接複製,不必重打時間):</p>
         <ol>
           <li>到<span class="path"><b>基礎資料</b><i>›</i><b>學期與節次表</b></span>,在該學期按<strong>「+ 新增節次表」</strong>,名稱例如「低年級節次表」,「內容」選<strong>複製目前的節次表</strong>(預設就是)。各節名稱、時間會照抄。</li>
@@ -999,6 +1005,7 @@
         <p>只有<strong>「一般課」</strong>的格子會排課。替資源班做一套節次表(從原本那套複製),把早自習、午休的格子點成「一般課」,再到「班級」把資源班指到這一套即可。時間跟其他班一樣,老師不會被算成衝堂。</p>
 
         <h4>Q. 學期中才開始用,課表已經排好了,可以匯入嗎?(v1.9.12)</h4>
+        <p><a class="vid" href="https://youtu.be/AOHovLWEhvM" target="_blank" rel="noopener">▶ 看示範影片:16 學期中導入課表</a></p>
         <p>可以。到「基礎資料 → 批次匯入」選「課表」,把原本的課表整理成一節一列(班級、星期、節次、科目、教師)上傳,會建立一份鎖定的草稿,配課也自動算好;跑班、分組的節次先略過、再到工作台補排。詳細見第 05 章的「學期中才開始用?匯入已排好的課表」。<strong>不要用自動排課</strong>,它會排出一份新的課表,跟學校現在在上的不一樣。</p>
 
         <h4>Q. 配課可以直接匯出成國教署人資網的格式嗎?(v1.9.13)</h4>
@@ -1073,7 +1080,7 @@
 
         <div class="foot">
           <p>排課與調代課系統 · 教學組長操作手冊 · 對應 v1.9.16 · 開源免費(AGPL-3.0)· 單校自架</p>
-          <p>本手冊隨系統版本更新;截圖對應系統 v1.7.3,文字內容已更新至 v1.9.16(最後更新:2026-12-28)。</p>
+          <p>本手冊隨系統版本更新;截圖對應系統 v1.7.3,文字內容已更新至 v1.9.16(最後更新:2026-12-29)。</p>
         </div>
       </section>
 
