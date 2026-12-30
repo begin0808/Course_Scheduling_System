@@ -15,6 +15,7 @@ v1.7.1 起連線、加密、寄出寫在 `send` 同一個函式裡,檢測工具�
 import smtplib
 import socket
 import ssl
+from email.headerregistry import Address
 from email.message import EmailMessage
 
 from sqlalchemy.orm import Session
@@ -31,7 +32,11 @@ def send(db: Session, *, to: str, subject: str, body: str) -> bool:
         return False
 
     msg = EmailMessage()
-    msg["From"] = cfg.sender
+    # 有名稱才組「名稱 <Email>」;Address 會處理中文編碼與名稱裡的逗號、括號
+    msg["From"] = (
+        Address(display_name=cfg.sender_name, addr_spec=cfg.sender)
+        if cfg.sender_name else cfg.sender
+    )
     msg["To"] = to
     msg["Subject"] = subject
     msg.set_content(body or subject)

@@ -33,7 +33,8 @@ export interface SmtpSettings {
   host: string
   port: number
   user: string
-  sender: string
+  sender: string // 寄件人 Email
+  sender_name: string // 收件人看到的名稱,空=只顯示 Email(v1.9.19)
   configured: boolean
   has_password: boolean
 }

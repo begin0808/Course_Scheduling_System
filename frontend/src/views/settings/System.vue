@@ -161,7 +161,7 @@ async function onUploadRestore({ file, onFinish, onError }: UploadCustomRequestO
 
 // 密碼欄位沒填用 null 表示(v1.7.0,數發部源碼檢測「空字串密碼」);沒填就沿用已存的密碼
 const smtp = ref({
-  host: '', port: 587, user: '', password: null as string | null, sender: '',
+  host: '', port: 587, user: '', password: null as string | null, sender: '', sender_name: '',
 })
 const configured = ref(false)
 const hasPassword = ref(false)
@@ -215,7 +215,10 @@ onMounted(async () => {
   void loadUpdate()
   void loadUpgradeNotice()
   const s = await getSmtp()
-  smtp.value = { host: s.host, port: s.port, user: s.user, password: null, sender: s.sender }
+  smtp.value = {
+    host: s.host, port: s.port, user: s.user, password: null,
+    sender: s.sender, sender_name: s.sender_name,
+  }
   savedSmtp.value = smtpKey()
   configured.value = s.configured
   hasPassword.value = s.has_password
@@ -274,6 +277,9 @@ async function onSaveSmtp() {
     configured.value = s.configured
     hasPassword.value = s.has_password
     smtp.value.password = null
+    // 後端會整理空白,也會把「名稱 <信箱>」拆成兩欄,用存好的值更新畫面
+    smtp.value.sender = s.sender
+    smtp.value.sender_name = s.sender_name
     savedSmtp.value = smtpKey()
     testResult.value = null
     message.success('已儲存 SMTP 設定')
@@ -463,12 +469,22 @@ async function onResetWizard() {
           </n-text>
         </n-space>
         <n-space align="center" :wrap="true">
-          <n-text style="width: 72px">寄件人</n-text>
+          <n-text style="width: 72px">寄件人名稱</n-text>
+          <n-input
+            v-model:value="smtp.sender_name" placeholder="(選填)例如:教務處" :maxlength="64"
+            style="width: 220px" data-testid="smtp-sender-name"
+          />
+          <n-text>寄件人 Email</n-text>
           <n-input
             v-model:value="smtp.sender" placeholder="noreply@school.edu.tw"
             style="width: 220px" data-testid="smtp-sender"
           />
-          <n-text>帳號</n-text>
+        </n-space>
+        <n-text depth="3" style="font-size: 13px">
+          收件人看到的寄件人是「寄件人名稱」,沒填就顯示 Email。用 Gmail 寄信時,寄件人 Email 請填和帳號相同的信箱。
+        </n-text>
+        <n-space align="center" :wrap="true">
+          <n-text style="width: 72px">帳號</n-text>
           <n-input v-model:value="smtp.user" placeholder="(選填)" style="width: 160px" />
           <n-text>密碼</n-text>
           <n-input
@@ -495,7 +511,7 @@ async function onResetWizard() {
           >
             寄測試信
           </n-button>
-          <n-text v-if="!configured" depth="3" style="font-size: 13px">先填主機與寄件人並儲存,才能寄測試信</n-text>
+          <n-text v-if="!configured" depth="3" style="font-size: 13px">先填主機與寄件人 Email 並儲存,才能寄測試信</n-text>
           <n-text v-else-if="smtpDirty" depth="3" style="font-size: 13px" data-testid="smtp-test-dirty">
             設定有修改,請先儲存再寄測試信
           </n-text>

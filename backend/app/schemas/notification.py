@@ -45,7 +45,8 @@ class SmtpSettingsIn(BaseModel):
     port: int = Field(default=25, ge=1, le=65535)
     user: str = Field(default="", max_length=200)
     password: str = Field(default="", max_length=200)  # 空=不變更
-    sender: str = Field(default="", max_length=200)
+    sender: str = Field(default="", max_length=200)  # 寄件人 Email
+    sender_name: str | None = Field(default=None, max_length=64)  # None=不變更(v1.9.19)
     # v1.6.0 起一律加密,舊版前端送來的 use_tls 直接忽略(pydantic 預設忽略多餘欄位)
 
 
@@ -54,5 +55,6 @@ class SmtpSettingsOut(BaseModel):
     port: int
     user: str
     sender: str
+    sender_name: str
     configured: bool
     has_password: bool  # 是否已存過密碼(不回傳明文)

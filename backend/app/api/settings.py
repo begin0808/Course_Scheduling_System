@@ -19,6 +19,12 @@ router = APIRouter(tags=["settings"])
 admin_only = require_roles(Role.admin)
 
 
+SENDER_NOT_EMAIL = (
+    "寄件人 Email 格式不正確,請填 Email 地址(例如 noreply@school.edu.tw);"
+    "想顯示的名稱請填在「寄件人名稱」"
+)
+
+
 class SchoolSettings(BaseModel):
     school_name: str = Field(min_length=1, max_length=64)
 
@@ -39,6 +45,7 @@ def _smtp_out(db: Session) -> SmtpSettingsOut:
     cfg = app_settings.smtp_config(db)
     return SmtpSettingsOut(
         host=cfg.host, port=cfg.port, user=cfg.user, sender=cfg.sender,
+        sender_name=cfg.sender_name,
         configured=cfg.configured, has_password=bool(cfg.password),
     )
 
@@ -53,9 +60,12 @@ def get_smtp(db: Session = Depends(get_db), _: User = Depends(admin_only)):
 def put_smtp(
     body: SmtpSettingsIn, db: Session = Depends(get_db), user: User = Depends(admin_only)
 ):
+    _, sender = app_settings.split_sender(body.sender)
+    if sender and not app_settings.is_sender_email(sender):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, SENDER_NOT_EMAIL)
     app_settings.save_smtp(
         db, host=body.host, port=body.port, user=body.user, password=body.password,
-        sender=body.sender,
+        sender=body.sender, sender_name=body.sender_name,
     )
     db.add(AuditLog(
         user_id=user.id, username=user.username, action="update_smtp",
@@ -145,8 +155,10 @@ def test_smtp(
     cfg = app_settings.smtp_config(db)
     if not cfg.configured:
         raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, "尚未設定 SMTP 主機與寄件人,請先填寫並儲存"
+            status.HTTP_400_BAD_REQUEST, "尚未設定 SMTP 主機與寄件人 Email,請先填寫並儲存"
         )
+    if not app_settings.is_sender_email(cfg.sender):  # 舊版可能把名稱存進了 Email 欄
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, SENDER_NOT_EMAIL)
     try:
         email_service.send(
             db, to=to, subject="排課系統測試信",
