@@ -247,7 +247,7 @@
     <div class="brand">
       <span class="mark">排課與調代課系統</span>
     </div>
-    <div class="brand"><span class="sub">教學組長操作手冊 · 對應 v1.9.18</span></div>
+    <div class="brand"><span class="sub">教學組長操作手冊 · 對應 v1.9.19</span></div>
     <div class="grp">本手冊章節</div>
     <nav id="toc">
       <a href="#intro"><span class="n">00</span>如何使用本手冊</a>
@@ -289,7 +289,7 @@
           <span class="chip">繁體中文 · 台灣教務用語</span>
           <span class="chip">單校自架 · 資料不出校</span>
           <span class="chip">開源免費(AGPL-3.0)</span>
-          <span class="chip">對應系統 v1.9.18 · 更新於 2026-12-30</span>
+          <span class="chip">對應系統 v1.9.19 · 更新於 2026-12-30</span>
           <a class="chip pdf-dl" href="https://github.com/begin0808/Course_Scheduling_System/releases/latest/download/Course_Scheduling_System-manual.pdf">📄 下載 PDF 版(A4,可列印)</a>
         </div>
       </header>
@@ -915,6 +915,7 @@
         <h3>Email 通知(SMTP,選填)</h3>
         <p><a class="vid" href="https://youtu.be/LJ0MWbtokv0" target="_blank" rel="noopener">▶ 看示範影片:13 Email 通知設定</a></p>
         <p>填入學校的 SMTP 主機資訊,調代課通知才會寄 Email。<strong>沒設定也沒關係</strong>——系統照常運作,只是僅有站內鈴鐺通知。</p>
+        <p><strong>寄件人名稱與 Email</strong>(v1.9.19):「寄件人名稱」是老師收到信時看到的名字,例如「教務處」,沒填就顯示 Email;「寄件人 Email」要填信箱地址。用 Gmail 寄信時,寄件人 Email 請填和「帳號」相同的信箱,填別的信箱可能會被換回登入的帳號。</p>
         <p>填好按「儲存 SMTP 設定」後,在下方填一個收件人 Email,按「<strong>寄測試信</strong>」當場驗證(v1.5.1)。寄不出去時會寫出可能的原因,例如郵件伺服器使用自簽憑證、帳號或密碼不正確、找不到主機;把畫面上的訊息交給資訊人員就能對症處理。設定改了要先儲存,才能寄測試信。</p>
         <p>寄信<strong>一律加密</strong>(v1.6.0):465 埠使用 SMTPS,其他連接埠(一般是 587)使用 STARTTLS,並驗證郵件伺服器的憑證。學校郵件伺服器不支援加密、或使用自簽憑證時會寄不出去,按「寄測試信」會寫出原因,請把訊息交給資訊人員處理。</p>
 
@@ -1066,6 +1067,9 @@
         <h4>Q. 忘記密碼了?</h4>
         <p>教師、組長忘記密碼,請系統管理員到 <span class="path"><b>帳號管理</b></span> 重設。<strong>系統管理員</strong>自己忘了密碼(或剛裝好就一直登不進去、被鎖 15 分鐘),請負責架設的人在主機的系統資料夾執行 <code>docker compose exec api python -m app.scripts.reset_admin</code>:依畫面提示輸入新密碼兩次(輸入時不會顯示),同時解除鎖定,再用新密碼登入,資料完全不受影響(v1.7.0 起;舊版是在畫面上印出臨時密碼)。<code>.env</code> 的 <code>ADMIN_PASSWORD</code> 只在第一次啟動時使用,事後改它沒有作用。</p>
 
+        <h4>Q. 通知信的寄件人顯示帳號,不是學校或處室名稱?</h4>
+        <p>到「系統管理 → 通知信件(SMTP)」,在「寄件人名稱」填上想顯示的名字(例如「教務處」),「寄件人 Email」填信箱地址,儲存後再寄一封測試信確認(v1.9.19)。還是顯示帳號的話,請確認寄件人 Email 和登入的帳號是同一個信箱;收件人如果把這個信箱存進通訊錄,看到的會是通訊錄裡的名字。</p>
+
         <h4>Q. 老師收不到 Email 通知?</h4>
         <p>Email 是選填功能。若「系統管理」沒設定 SMTP,就只有站內鈴鐺通知,這是正常的。要寄 Email 需填學校 SMTP,並按「寄測試信」確認寄得出去;寄不出去時畫面會寫出原因。</p>
 
@@ -1085,8 +1089,8 @@
         </div>
 
         <div class="foot">
-          <p>排課與調代課系統 · 教學組長操作手冊 · 對應 v1.9.18 · 開源免費(AGPL-3.0)· 單校自架</p>
-          <p>本手冊隨系統版本更新;截圖對應系統 v1.7.3,文字內容已更新至 v1.9.18(最後更新:2026-12-30)。</p>
+          <p>排課與調代課系統 · 教學組長操作手冊 · 對應 v1.9.19 · 開源免費(AGPL-3.0)· 單校自架</p>
+          <p>本手冊隨系統版本更新;截圖對應系統 v1.7.3,文字內容已更新至 v1.9.19(最後更新:2026-12-30)。</p>
         </div>
       </section>
 

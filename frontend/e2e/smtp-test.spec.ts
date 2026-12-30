@@ -21,12 +21,16 @@ test('寄測試信:設定改了要先儲存;寄送失敗時寫出原因', async 
     const card = page.getByTestId('smtp-card')
     await card.getByTestId('smtp-host').locator('input').fill('smtp.e2e-test.invalid')
     await card.getByTestId('smtp-sender').locator('input').fill('noreply@example.edu.tw')
+    await card.getByTestId('smtp-sender-name').locator('input').fill('示範國中 教務處')
     await card.getByTestId('smtp-test-to').locator('input').fill('teacher@example.edu.tw')
     await expect(card.getByTestId('smtp-test')).toBeDisabled()
 
     await card.getByTestId('smtp-save').click()
     await expect(page.getByText('已儲存 SMTP 設定')).toBeVisible()
     await expect(card.getByTestId('smtp-test')).toBeEnabled()
+    // v1.9.19:名稱和 Email 分開存
+    const stored = await page.request.get('/api/settings/smtp').then((r) => r.json())
+    expect(stored).toMatchObject({ sender: 'noreply@example.edu.tw', sender_name: '示範國中 教務處' })
 
     // 改了連接埠還沒儲存 → 不能按(會測到舊設定);改回原值就恢復
     const port = card.getByTestId('smtp-port').locator('input')
@@ -47,7 +51,7 @@ test('寄測試信:設定改了要先儲存;寄送失敗時寫出原因', async 
     await page.request.put('/api/settings/smtp', {
       data: {
         host: original.host, port: original.port, user: original.user, password: '',
-        sender: original.sender,
+        sender: original.sender, sender_name: original.sender_name,
       },
     })
   }

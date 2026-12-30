@@ -1,5 +1,6 @@
 """全域系統設定的讀寫(M4-3)。"""
 
+import re
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -37,7 +38,12 @@ SMTP_PORT = "smtp_port"
 SMTP_USER = "smtp_user"
 SMTP_AUTH_FIELD = "smtp_password"  # SMTP 登入密碼存放的 key(值不回傳給前端)
 SMTP_FROM = "smtp_from"
+SMTP_FROM_NAME = "smtp_from_name"  # 收件人看到的寄件人名稱(v1.9.19)
 # v1.6.0 起一律加密寄信,不再有「是否使用 TLS」的設定;舊版存的 smtp_tls 留在資料表裡不再讀取
+
+
+_SENDER_EMAIL_RE = re.compile(r"""[^@\s<>(),;:"\\]+@[^@\s<>(),;:"\\]+""")
+_NAMED_SENDER_RE = re.compile(r"(?P<name>[^<>]*)<\s*(?P<email>[^<>\s]+)\s*>")
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,7 +52,8 @@ class SmtpConfig:
     port: int
     user: str
     password: str
-    sender: str
+    sender: str  # 寄件人 Email
+    sender_name: str = ""  # 寄件人名稱;空=只顯示 Email
 
     @property
     def configured(self) -> bool:
@@ -106,25 +113,55 @@ def save_max_overtime(db: Session, value: int) -> None:
     set_value(db, MAX_OVERTIME, str(max(value, 0)))
 
 
+def is_sender_email(value: str) -> bool:
+    """寄件人 Email 的格式。網域不強制要有「.」(內網郵件主機可能沒有)。"""
+    return value.isascii() and _SENDER_EMAIL_RE.fullmatch(value) is not None
+
+
+def split_sender(value: str) -> tuple[str, str]:
+    """把「教務處 <a@example.edu.tw>」拆成(名稱, Email);不是這種寫法就原樣當成 Email。
+
+    v1.9.18 以前只有一個寄件人欄位,想顯示名稱的學校會這樣填。
+    """
+    value = value.strip()
+    m = _NAMED_SENDER_RE.fullmatch(value)
+    if m is None or not is_sender_email(m["email"]):
+        return "", value
+    return clean_sender_name(m["name"].strip().strip('"')), m["email"]
+
+
+def clean_sender_name(value: str) -> str:
+    """換行與連續空白收成一個空格(信件標頭不能有換行)。"""
+    return " ".join(value.split())
+
+
 def smtp_config(db: Session) -> SmtpConfig:
     values = all_settings(db)
+    legacy_name, sender = split_sender(values.get(SMTP_FROM, ""))
     return SmtpConfig(
         host=values.get(SMTP_HOST, ""),
         # 未設定過時預設 587(STARTTLS);已存過的學校照原本的連接埠
         port=int(values.get(SMTP_PORT) or 587),
         user=values.get(SMTP_USER, ""),
         password=values.get(SMTP_AUTH_FIELD, ""),
-        sender=values.get(SMTP_FROM, ""),
+        sender=sender,
+        sender_name=values.get(SMTP_FROM_NAME, "") or legacy_name,
     )
 
 
 def save_smtp(
-    db: Session, *, host: str, port: int, user: str, password: str, sender: str
+    db: Session, *, host: str, port: int, user: str, password: str, sender: str,
+    sender_name: str | None = None,
 ) -> None:
+    """sender_name=None 表示不變更(升級後還開著舊畫面的人按儲存,不該把名稱清掉)。"""
+    legacy_name, sender = split_sender(sender)
+    if sender_name is None:
+        sender_name = legacy_name or smtp_config(db).sender_name
     set_value(db, SMTP_HOST, host.strip())
     set_value(db, SMTP_PORT, str(port))
     set_value(db, SMTP_USER, user.strip())
     # 空密碼視為「不變更」,避免每次存設定都要重打密碼
     if password:
         set_value(db, SMTP_AUTH_FIELD, password)
-    set_value(db, SMTP_FROM, sender.strip())
+    set_value(db, SMTP_FROM, sender)
+    set_value(db, SMTP_FROM_NAME, clean_sender_name(sender_name) or legacy_name)
