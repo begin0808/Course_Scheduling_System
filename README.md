@@ -137,7 +137,7 @@ docker compose up -d      # 首次會建置映像,需數分鐘
 
 ## 專案狀態
 
-**目前版本:v1.9.17(2026-12-30)**,請直接從最新版開始安裝(見上方[快速開始](#快速開始))。
+**目前版本:v1.9.18(2026-12-30)**,請直接從最新版開始安裝(見上方[快速開始](#快速開始))。
 
 最近的更新:
 
@@ -151,7 +151,7 @@ docker compose up -d      # 首次會建置映像,需數分鐘
 
 - **所有版本**:[版本沿革](https://begin0808.github.io/Course_Scheduling_System/features.html#history)(每版一行)、[CHANGELOG](CHANGELOG.md)(完整說明)。
 - **升級**:見[升級說明](docs/deploy/upgrade.md)。v1.4.x 以前的學校要先升到 v1.6.1,再升到最新版。
-- **測試**:後端 988 項、端對端 80 項自動測試,每次提交都在完整的 Docker 環境跑過。
+- **測試**:後端 990 項、端對端 80 項自動測試,每次提交都在完整的 Docker 環境跑過。
 
 系統仍在實際校園環境試用中,若你是第一批使用者,歡迎加入 [LINE 社群](https://line.me/ti/g2/hP0Lg7mqvE5rvWg0sE9MHI-QsLkd94Cfp3wKcg) 或透過 [Issues](https://github.com/begin0808/Course_Scheduling_System/issues) 回報任何問題。
 

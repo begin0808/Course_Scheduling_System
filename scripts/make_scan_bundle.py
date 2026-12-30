@@ -7,7 +7,9 @@
     python scripts/make_scan_bundle.py v1.7.0 --verify    # 另外用解開的內容實際建置三個映像
 
 內容一律取自 git 的版本標籤(git archive),不會混入工作目錄裡沒提交的檔案,
-所以任何人用同一個標籤都能產生相同內容。輸出放在 dist-scan/(已列入 .gitignore)。
+所以任何人用同一個標籤都能產生相同內容。另外附上 backend/requirements.txt(v1.9.18 起,
+數發部要求):Fortify、Mend 要先安裝 Python 套件才能完整掃描,清單取自該版正式映像實際安裝的
+版本,所以要等映像發布後再執行(需要 Docker)。輸出放在 dist-scan/(已列入 .gitignore)。
 """
 
 import argparse
@@ -63,6 +65,33 @@ def git(*args: str) -> bytes:
     return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True).stdout
 
 
+IMAGE = "ghcr.io/begin0808/course_scheduling_system-worker"
+
+
+def requirements_txt(ref: str) -> bytes:
+    """該版正式映像實際安裝的 Python 套件(worker 映像包含 api 的全部套件)。"""
+    r = subprocess.run(
+        ["docker", "run", "--rm", "--entrypoint", "pip", f"{IMAGE}:{ref}", "freeze"],
+        capture_output=True, text=True,
+    )
+    if r.returncode != 0:
+        print(r.stderr[-1000:], file=sys.stderr)
+        sys.exit(f"讀不到 {IMAGE}:{ref} 的套件清單(映像發布了嗎?Docker 有開嗎?)")
+    lines = []
+    for line in r.stdout.splitlines():
+        if "==" not in line:  # 專案自己(scheduling-backend @ file:///app)
+            continue
+        # uvloop 沒有 Windows 版;檢測多半在 Windows 上做
+        lines.append(f'{line} ; sys_platform != "win32"' if line.startswith("uvloop==") else line)
+    head = [
+        f"# Course_Scheduling_System {ref} - Python dependencies (backend)",
+        "# Exact versions installed in the official images (pip freeze; api + worker).",
+        "# Requires Python 3.12 (64-bit).",
+        "#   python -m pip install -r requirements.txt",
+    ]
+    return ("\n".join(head + lines) + "\n").encode("ascii")
+
+
 def exclusions_doc(ref: str, sha: str, kept: int, counts: dict[str, int]) -> str:
     rows = "\n".join(
         f"| `{p}` | {counts.get(p, 0)} | {why} |" for p, why in EXCLUDES if counts.get(p, 0)
@@ -82,6 +111,8 @@ def exclusions_doc(ref: str, sha: str, kept: int, counts: dict[str, int]) -> str
 - `backend/`:後端 API 與背景工作程式(Python)、資料庫結構遷移、Dockerfile 與進入點
 - `frontend/`:前端網頁原始碼(Vue/TypeScript)、`package.json` 與 `package-lock.json`(第三方元件清單)、
   `stubs/`(以 npm overrides 取代未使用的間接相依)
+- `backend/requirements.txt`:Python 套件清單,供檢測工具安裝(需要 Python 3.12)。由打包程式從這一版正式映像
+  實際安裝的版本產生,不在原始碼儲存庫裡;專案本身的相依宣告在 `backend/pyproject.toml`
 - `Dockerfile.web`、`web-entrypoint.sh`、`Caddyfile`:網頁伺服器映像
 - `docker-compose.yml`、`docker-compose.limits.yml`、`.env.example`:部署設定
 - `install.sh`、`install.ps1`:一鍵安裝程式;`upgrade.sh`、`upgrade.ps1`:升級程式(v1.8.0)
@@ -119,6 +150,7 @@ def build_bundle(ref: str) -> Path:
             assert f is not None
             kept.append((member, f.read()))
 
+    reqs = requirements_txt(ref)
     OUT_DIR.mkdir(exist_ok=True)
     name = f"Course_Scheduling_System-{ref}-scan"
     out = OUT_DIR / f"{name}.zip"
@@ -130,6 +162,10 @@ def build_bundle(ref: str) -> Path:
             info.external_attr = (member.mode & 0o777 | 0o100000) << 16
             info.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(info, data)
+        info = zipfile.ZipInfo(f"{name}/backend/requirements.txt", stamp)
+        info.external_attr = 0o100644 << 16
+        info.compress_type = zipfile.ZIP_DEFLATED
+        z.writestr(info, reqs)
         doc = exclusions_doc(ref, sha, len(kept), counts)
         info = zipfile.ZipInfo(f"{name}/SCAN_EXCLUSIONS.md", stamp)
         info.external_attr = 0o100644 << 16
@@ -173,7 +209,7 @@ def verify(bundle: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="產生源碼檢測用的程式碼壓縮檔")
-    parser.add_argument("ref", help="版本標籤或 commit,例如 v1.7.0")
+    parser.add_argument("ref", help="已發布的版本標籤,例如 v1.7.0")
     parser.add_argument("--verify", action="store_true", help="用解開的內容實際建置三個映像")
     args = parser.parse_args()
     bundle = build_bundle(args.ref)

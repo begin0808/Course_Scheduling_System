@@ -136,7 +136,7 @@ E2E_BASE_URL=http://localhost:8081 npm run e2e:manual
    docker buildx imagetools inspect ghcr.io/begin0808/course_scheduling_system-api:<版本> | grep Platform
    ```
 
-7. 在 GitHub 建立 Release,關聯該標籤,貼上該版 CHANGELOG 內容,勾選 **Set as the latest release**。並附上檢測用程式碼壓縮檔(源碼檢測與上架審查用):
+7. 在 GitHub 建立 Release,關聯該標籤,貼上該版 CHANGELOG 內容,勾選 **Set as the latest release**。並附上檢測用程式碼壓縮檔(源碼檢測與上架審查用;會從該版正式映像產生 `requirements.txt`,所以要等映像上架):
    ```bash
    python scripts/make_scan_bundle.py v1.2.0 --verify   # 產生到 dist-scan/,並用解開的內容實際建置三個映像
    gh release upload v1.2.0 dist-scan/Course_Scheduling_System-v1.2.0-scan.zip

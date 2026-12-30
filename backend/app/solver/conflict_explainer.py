@@ -415,8 +415,9 @@ def _locked_cause(problem: Problem, tag: ConstraintTag, _config: SolverConfig) -
         )
         kind = "單節" if odd[0].span == 1 else f"{odd[0].span}連堂"
         names = "、".join(c.name for c in problem.classes_of(a))
-        more = f"(另有 {len({f.assignment_id for f in odd}) - 1} 門課也是)" if len(
-            {f.assignment_id for f in odd}) > 1 else ""
+        # 先算好再放進 f 字串:源碼檢測工具看不懂 f 字串裡直接寫集合的大括號
+        other_courses = len({f.assignment_id for f in odd}) - 1
+        more = f"(另有 {other_courses} 門課也是)" if other_courses else ""
         return Cause(
             "H9", "semester", tag.scope_id, RELAXABLE_NAMES["H9"],
             f"{names}「{a.subject_name}」鎖定的 {cells} 是{kind},"

@@ -5,7 +5,9 @@
 鎖定的單節對不上任何一塊。
 """
 
-from app.models.assignment import BlockRule
+from sqlalchemy import select
+
+from app.models.assignment import BlockRule, CourseAssignment
 from app.models.basedata import ClassTrack
 from app.models.timetable import ScheduleEntry, Timetable
 from app.services.solver_data import load_problem
@@ -101,3 +103,31 @@ def test_singles_that_are_not_next_to_each_other_are_named(db):
     result = solve(problem, FAST, config=HARD,
                    relax=Relaxation(soft_codes=frozenset({"H9"})))
     assert result.solved, result.status
+
+
+def test_other_courses_with_unmatched_locks_are_counted(db):
+    """兩門課的鎖定都對不上時,說明先寫第一門,並註明另外還有幾門。"""
+    fx, science, runs = _world(db)
+    chinese = db.scalar(
+        select(CourseAssignment).where(
+            CourseAssignment.semester_id == fx.semester_id, CourseAssignment.id != science.id
+        )
+    )
+    chinese.block_rules.append(BlockRule(block_size=2, count_per_week=2))
+    chinese.periods_per_week = 4
+    four, other, third = runs[0], runs[1], runs[2]
+    tt = _draft(db, fx, science, [
+        (four[0].weekday, four[0].period_no, 4),
+        (other[0].weekday, other[0].period_no, 1),
+        (other[2].weekday, other[2].period_no, 1),
+    ])
+    db.add_all(
+        ScheduleEntry(timetable_id=tt.id, course_assignment_id=chinese.id, weekday=r.weekday,
+                      period_no=r.period_no, span=1, locked=True)
+        for r in (third[0], third[2])
+    )
+    db.commit()
+    report = explain(load_problem(db, fx.semester_id, tt), max_seconds=30.0)
+    h9 = next(c for c in report.causes if c.code == "H9")
+    assert "(另有 1 門課也是)" in h9.message
+    assert h9.detail["unmatched"] == 4
