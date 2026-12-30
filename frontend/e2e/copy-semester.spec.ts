@@ -74,6 +74,7 @@ test('開新學期:第 1 學期複製到第 2 學期,帶起訖日、排課偏好
   await year.blur()
   await expect(promotion).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByTestId('copy-schedule-hint')).toBeHidden()
+  await expect(page.getByTestId('copy-promotion-hint')).toContainText('請關掉年級進位')
   await year.fill(String(SRC))
   await year.blur()
   await expect(promotion).toHaveAttribute('aria-checked', 'false')
@@ -111,4 +112,91 @@ test('開新學期:第 1 學期複製到第 2 學期,帶起訖日、排課偏好
 
   await deleteSemesterByYearTerm(page, SRC, 1)
   await deleteSemesterByYearTerm(page, DST, DST_TERM)
+})
+
+// v1.9.17:整學年建成一個學期的學校(三學期制)每年複製一次,年級不進位、連跑班群組與課表一起帶
+test('換學年:關掉年級進位,跑班群組、配課與課表一起複製', async ({ page }) => {
+  const YEAR = 198
+  await login(page)
+  await page.request.patch('/api/wizard/state', { data: { completed: true } })
+  await deleteSemesterByYearTerm(page, YEAR, 1)
+  await deleteSemesterByYearTerm(page, YEAR + 1, 1)
+  const src = await (await page.request.post('/api/semesters', {
+    data: {
+      academic_year: YEAR, term: 1, template_key: 'junior_high',
+      start_date: '2035-04-02', end_date: '2036-03-21',
+    },
+  })).json()
+  const q = `?semester_id=${src.id}`
+  const subj = (await (await page.request.get(`/api/subjects${q}`)).json())[0]
+  const teacher = await (await page.request.post(`/api/teachers${q}`, {
+    data: { name: '跑班測試師', base_periods: 20, subject_ids: [subj.id] },
+  })).json()
+  const classIds: number[] = []
+  for (const [grade, name] of [[1, '中一'], [3, '中三']] as const) {
+    const k = await (await page.request.post(`/api/class-units${q}`, {
+      data: { grade, name, track: 'junior_high' },
+    })).json()
+    classIds.push(k.id)
+  }
+  const group = await (await page.request.post(`/api/scheduling-units${q}`, {
+    data: { name: '文化課', class_ids: classIds },
+  })).json()
+  const a = await (await page.request.post(`/api/assignments${q}`, {
+    data: {
+      scheduling_unit_id: group.id, subject_id: subj.id, periods_per_week: 1,
+      teachers: [{ teacher_id: teacher.id }],
+    },
+  })).json()
+  const tt = await (await page.request.post(`/api/timetables${q}`, { data: { name: '草稿A' } })).json()
+  const placed = await page.request.post(`/api/timetables/${tt.id}/entries`, {
+    data: { course_assignment_id: a.id, weekday: 3, period_no: 4 },
+  })
+  expect(placed.status(), await placed.text()).toBe(201)
+  expect((await page.request.post(`/api/timetables/${tt.id}/publish?force=true`)).status()).toBe(200)
+
+  await page.goto('/settings/semesters')
+  const card = page.locator('.n-card').filter({ hasText: `${YEAR} 學年度第 1 學期` })
+  await card.getByTestId('copy-semester').first().click()
+  const start = page.getByTestId('copy-start').locator('input')
+  await expect(start).toHaveValue('2035-10-02')  // 預設第 2 學期:往後推半年
+
+  // 改成下一學年的第 1 學期:日期改推一年,不會落在來源學期裡
+  const year = page.getByRole('dialog').locator('.n-input-number input')
+  await year.fill(String(YEAR + 1))
+  await year.blur()
+  await page.getByTestId('copy-term').click()
+  await page.locator('.n-base-select-option').filter({ hasText: '第 1 學期' }).click()
+  await expect(start).toHaveValue('2036-04-02')
+  await expect(page.getByTestId('copy-end').locator('input')).toHaveValue('2037-03-21')
+
+  // 年級進位開著:寫明要關掉才能連配課一起複製
+  await expect(page.getByTestId('copy-promotion-hint')).toBeVisible()
+  await expect(page.getByTestId('copy-assignments')).toBeHidden()
+  await page.getByTestId('copy-promotion').click()
+  await expect(page.getByTestId('copy-promotion-hint')).toBeHidden()
+  await expect(page.getByRole('checkbox', { name: /配課/ })).toBeChecked()
+  await expect(page.getByTestId('copy-timetable')).toBeChecked()
+  await expect(page.getByTestId('copy-schedule-hint')).toContainText(`${YEAR}學年度第1學期課表`)
+  await expect(page.getByTestId('copy-promotion')).toHaveAttribute('aria-checked', 'false')
+  await page.waitForTimeout(400) // 等開關的切換動畫跑完再截圖
+  await page.screenshot({ path: `${SHOTS}/copy-3-next-year.png` })
+  await page.getByTestId('copy-confirm').click()
+  await expect(page.getByText(`${YEAR + 1} 學年度第 1 學期`)).toBeVisible()
+
+  const list = await (await page.request.get('/api/semesters')).json()
+  const dst = list.find((s: { academic_year: number; term: number }) =>
+    s.academic_year === YEAR + 1 && s.term === 1)
+  const dq = `?semester_id=${dst.id}`
+  const classes = await (await page.request.get(`/api/class-units${dq}`)).json()
+  expect(classes.map((c: { name: string; grade: number }) => [c.name, c.grade]))
+    .toEqual([['中一', 1], ['中三', 3]])
+  const groups = await (await page.request.get(`/api/scheduling-units${dq}`)).json()
+  expect(groups.map((g: { name: string }) => g.name)).toEqual(['文化課'])
+  const tts = await (await page.request.get(`/api/timetables${dq}`)).json()
+  expect(tts.map((t: { name: string; status: string }) => [t.name, t.status]))
+    .toEqual([[`${YEAR}學年度第1學期課表`, 'draft']])
+
+  await deleteSemesterByYearTerm(page, YEAR, 1)
+  await deleteSemesterByYearTerm(page, YEAR + 1, 1)
 })

@@ -338,3 +338,54 @@ def test_term2_copy_rejects_inconsistent_options(scheduled, extra, msg):
     r = _copy_term2(client, sid, **extra)
     assert r.status_code == 400
     assert msg in r.json()["detail"]
+
+
+def _copy_next_year(client, sid, **kwargs):
+    """換學年、年級不進位(v1.9.17):班級當成固定的位置,配課整份沿用。"""
+    return _copy_term2(client, sid, academic_year=116, term=1, **kwargs)
+
+
+def test_next_year_copy_brings_assignments_and_groups(scheduled):
+    client, sid, info = scheduled
+    r = _copy_next_year(client, sid)
+    assert r.status_code == 201, r.text
+    nid = r.json()["id"]
+
+    def grades(i):
+        return sorted(
+            (c["grade"], c["name"])
+            for c in client.get(f"/api/class-units?semester_id={i}").json()
+        )
+    assert grades(nid) == grades(sid)  # 沒有升級、最高年級也沒有少掉
+
+    def shape(a):
+        return (a["scheduling_unit"]["unit_type"], a["scheduling_unit"]["name"],
+                tuple(sorted(c["name"] for c in a["scheduling_unit"]["classes"])),
+                a["subject"]["name"], a["periods_per_week"], a["week_parity"],
+                tuple(t["name"] for t in a["teachers"]),
+                tuple((b["block_size"], b["count_per_week"]) for b in a["block_rules"]))
+    src = client.get(f"/api/assignments?semester_id={sid}").json()
+    new = client.get(f"/api/assignments?semester_id={nid}").json()
+    assert len(new) == 5
+    assert sorted(map(shape, new)) == sorted(map(shape, src))
+    assert not {t["teacher_id"] for a in new for t in a["teachers"]} & info["teacher_ids"]
+    assert [u["name"] for u in client.get(f"/api/scheduling-units?semester_id={nid}").json()] \
+        == ["英語分組"]
+    assert len(client.get(f"/api/alternate-units?semester_id={nid}").json()) == 1
+
+
+def test_next_year_copy_names_the_draft_with_the_year(scheduled):
+    """換學年的草稿寫出學年度,不然看起來像新學年自己的課表。"""
+    client, sid, info = scheduled
+    nid = _copy_next_year(client, sid).json()["id"]
+    tts = client.get(f"/api/timetables?semester_id={nid}").json()
+    assert [(t["name"], t["status"]) for t in tts] == [("115學年度第1學期課表", "draft")]
+    entries = client.get(f"/api/timetables/{tts[0]['id']}").json()["entries"]
+    assert len(entries) == len(info["entries"])
+
+
+def test_next_year_copy_still_rejects_promotion(scheduled):
+    client, sid, _ = scheduled
+    r = _copy_next_year(client, sid, grade_promotion=True)
+    assert r.status_code == 400
+    assert "關掉年級進位" in r.json()["detail"]

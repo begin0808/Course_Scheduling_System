@@ -4,6 +4,8 @@
 可勾選複製項目;班級可選年級進位(超過該學制最高年級者視為畢業,不複製)。
 同學年第 1 學期 → 第 2 學期(年級不進位)可以連配課與課表一起帶過去(v1.9.4):
 上下學期的課表大多相同,組長只要改有變動的配課再微調。
+換學年也可以(v1.9.17),一樣要年級不進位:班級當成固定的位置(今年的一年級配課給明年的
+一年級用),學生換了、課程架構不變,只要改導師與異動的老師。
 """
 
 from dataclasses import dataclass
@@ -262,8 +264,10 @@ def _copy_published_timetable(
     )
     if published is None:
         return
+    # 換學年時寫出學年度,不然「第1學期課表」看起來像是新學年自己的
+    year = "" if source.academic_year == new.academic_year else f"{source.academic_year}學年度"
     tt = Timetable(
-        semester_id=new.id, name=f"第{source.term}學期課表",
+        semester_id=new.id, name=f"{year}第{source.term}學期課表",
         status=TimetableStatus.draft.value,
     )
     db.add(tt)
