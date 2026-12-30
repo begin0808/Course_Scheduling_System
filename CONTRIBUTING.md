@@ -116,7 +116,7 @@ E2E_BASE_URL=http://localhost:8081 npm run e2e:manual
    python scripts/update_apt_pins.py          # 列出有新版本的套件(同時查 amd64 與 arm64)
    python scripts/update_apt_pins.py --write  # 改寫 Dockerfile,一起提交
    ```
-3. 更新 `CHANGELOG.md`:把 `[Unreleased]` 內容整理到新版本標題下並註明日期,標註破壞性變更(⚠️)。同步更新 `README.md` 的專案狀態、`docs/deploy/upgrade.md` 的釘選版本範例。
+3. 更新 `CHANGELOG.md`:把 `[Unreleased]` 內容整理到新版本標題下並註明日期,標註破壞性變更(⚠️)。同步更新 `README.md` 的專案狀態(「最近的更新」只留 5 版、每版一行,舊的刪掉,完整清單在 `docs/features.html` 的版本沿革;範圍用「–」不用波浪號,GitHub 會把兩個半形波浪號之間的字變成刪除線)、`docs/deploy/upgrade.md` 的釘選版本範例。
 4. 打標籤並推送:
 
    ```bash
