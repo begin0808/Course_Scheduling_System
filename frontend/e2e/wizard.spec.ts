@@ -67,3 +67,37 @@ test('設定精靈:五步驟建立學期並於儀表板顯示摘要', async ({ p
   // 清理:移除測試學期
   await deleteSemesterByYearTerm(page, YEAR, 1)
 })
+
+test('設定精靈:未完成時也能開啟節次表編輯器,返回後停在同一步', async ({ page }) => {
+  const year = 196 // 專用測試學年度
+  await login(page)
+  await deleteSemesterByYearTerm(page, year, 1)
+
+  try {
+    // 直接用 API 擺到「節次表」這一步、精靈未完成
+    const sem = await (await page.request.post('/api/semesters', {
+      data: { academic_year: year, term: 1, template_key: 'junior_high' },
+    })).json()
+    await page.request.patch('/api/wizard/state', {
+      data: { completed: false, current_step: 2, semester_id: sem.id },
+    })
+
+    await page.goto('/wizard')
+    const openEditor = page.getByRole('button', { name: '開啟節次表編輯器' })
+    await openEditor.click()
+    await expect(page).toHaveURL(`/settings/period-tables/${sem.period_tables[0].id}`)
+    await expect(page.getByRole('heading', { name: `節次表:${sem.period_tables[0].name}` })).toBeVisible()
+
+    await page.getByRole('button', { name: '返回' }).click()
+    await expect(page).toHaveURL('/wizard')
+    await expect(openEditor).toBeVisible()
+
+    // 其他頁面照舊導回精靈
+    await page.goto('/basedata')
+    await expect(page).toHaveURL('/wizard')
+  } finally {
+    // 其他測試都假設精靈已完成
+    await page.request.patch('/api/wizard/state', { data: { completed: true } })
+    await deleteSemesterByYearTerm(page, year, 1)
+  }
+})
