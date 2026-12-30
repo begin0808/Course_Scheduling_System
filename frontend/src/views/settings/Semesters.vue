@@ -199,11 +199,11 @@ function editTable(id: number) {
 const showCopy = ref(false)
 const copySource = ref<Semester | null>(null)
 
-/** 來源日期往後推半年,作為新學期的預設值(使用者仍須依實際校曆確認)。 */
-function halfYearLater(day: string | null): string | null {
+/** 來源日期往後推幾個月,作為新學期的預設值(使用者仍須依實際校曆確認)。 */
+function monthsLater(day: string | null, months: number): string | null {
   if (!day) return null
   const d = new Date(day)
-  d.setMonth(d.getMonth() + 6)
+  d.setMonth(d.getMonth() + months)
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
@@ -213,11 +213,26 @@ const emptyCopyForm = (): CopyOptions => ({
   start_date: null, end_date: null,
   period_tables: true, subjects: true, teachers: true, rooms: true, classes: true,
   grade_promotion: true, constraint_config: true,
-  assignments: false, timetable: false,
+  // 只有年級不進位時才會送出(見 canCopySchedule);關掉進位就是同一批班級位置,多半要連配課一起帶
+  assignments: true, timetable: true,
 })
 const copyForm = ref<CopyOptions>(emptyCopyForm())
 // 來源學期有沒有已發布的課表(複製課表用的是已發布那份)
 const sourcePublished = ref(false)
+
+// 起訖日不可沿用來源(那是上學期的日期);帶個起點讓組長改,而不是從零填。
+// 換到另一個學期別往後推半年;同一個學期別換學年(整學年建成一個學期的學校)往後推一年,
+// 不然預填的日期會落在來源學期裡
+let autoDates: { start: string | null; end: string | null } = { start: null, end: null }
+function fillDates() {
+  const src = copySource.value
+  const f = copyForm.value
+  if (!src) return
+  const months = f.term === src.term ? 12 * Math.max(1, f.academic_year - src.academic_year) : 6
+  autoDates = { start: monthsLater(src.start_date, months), end: monthsLater(src.end_date, months) }
+  f.start_date = autoDates.start
+  f.end_date = autoDates.end
+}
 
 async function openCopy(sem: Semester) {
   copySource.value = sem
@@ -229,12 +244,8 @@ async function openCopy(sem: Semester) {
     academic_year: nextTerm ? sem.academic_year : sem.academic_year + 1,
     term: nextTerm ? 2 : sem.term,
     grade_promotion: !nextTerm,
-    assignments: nextTerm,
-    timetable: nextTerm,
-    // 起訖日不可沿用來源(那是上學期的日期);往後推半年帶個起點,讓組長改而不是從零填
-    start_date: halfYearLater(sem.start_date),
-    end_date: halfYearLater(sem.end_date),
   }
+  fillDates()
   sourcePublished.value = false
   showCopy.value = true
   try {
@@ -252,13 +263,23 @@ watch(() => copyForm.value.academic_year, (year) => {
   copyForm.value.grade_promotion = year > src.academic_year
 })
 
-// 只有同學年第 1 學期 → 第 2 學期、年級不進位,而且班級、科目、教師都有複製時,
-// 才能連配課與課表一起帶(班級換了一批,配課就沒有意義)
-const canCopySchedule = computed(() => {
-  const src = copySource.value
+// 改了學年度或學期別,預填的起訖日跟著換;組長自己改過日期就不動
+watch(() => [copyForm.value.academic_year, copyForm.value.term], () => {
   const f = copyForm.value
-  return !!src && src.term === 1 && f.term === 2 && f.academic_year === src.academic_year
-    && !f.grade_promotion && f.classes && f.subjects && f.teachers
+  if (!copySource.value || f.academic_year == null || isTutoringTerm(f.term)) return
+  if (f.start_date === autoDates.start && f.end_date === autoDates.end) fillDates()
+})
+
+// 一般學期之間、年級不進位,而且班級、科目、教師都有複製時,才能連配課與課表一起帶
+// (班級升了一級,配課就不是那個年級的課了)。v1.9.17 起換學年也可以:班級當成固定的位置,
+// 今年一年級的配課給明年的一年級用
+const regularTerms = computed(() =>
+  !!copySource.value && !isTutoringTerm(copySource.value.term) && !isTutoringTerm(copyForm.value.term))
+const crossYear = computed(() =>
+  !!copySource.value && copyForm.value.academic_year !== copySource.value.academic_year)
+const canCopySchedule = computed(() => {
+  const f = copyForm.value
+  return regularTerms.value && !f.grade_promotion && f.classes && f.subjects && f.teachers
 })
 const canCopyTimetable = computed(() =>
   canCopySchedule.value && copyForm.value.assignments && copyForm.value.period_tables
@@ -501,7 +522,7 @@ const statusType: Record<string, 'default' | 'success' | 'warning'> = {
           />
         </n-space>
         <n-text depth="3" style="font-size: 12px">
-          已依來源學期往後推半年帶入預設值,請確認實際校曆後修改。
+          已依來源學期的日期往後推算帶入預設值,請確認實際校曆後修改。
         </n-text>
         <n-text v-if="isTutoringTerm(copyForm.term)" depth="3" style="font-size: 12px" data-testid="copy-tutoring-hint">
           寒暑假輔導:日期不能和其他學期重疊。建好後到節次表改成輔導的作息(每天幾節由學校決定),
@@ -522,6 +543,12 @@ const statusType: Record<string, 'default' | 'success' | 'warning'> = {
           <n-switch v-model:value="copyForm.grade_promotion" data-testid="copy-promotion" />
           <n-text>班級年級自動進位(畢業年級不複製)</n-text>
         </n-space>
+        <n-text
+          v-if="regularTerms && copyForm.grade_promotion" depth="3" style="font-size: 12px"
+          data-testid="copy-promotion-hint"
+        >
+          要連配課(含跑班群組)和課表一起複製,請關掉年級進位:班級維持原本的年級,今年一年級的配課給明年的一年級用。
+        </n-text>
         <template v-if="canCopySchedule">
           <n-text strong>配課與課表</n-text>
           <n-space>
@@ -541,9 +568,10 @@ const statusType: Record<string, 'default' | 'success' | 'warning'> = {
               這個學期還沒有發布課表,只能複製配課。
             </template>
             <template v-else>
-              課表會把已發布的課表複製成一份草稿「第{{ copySource?.term }}學期課表」。
-              先到「配課管理」改好下學期有變動的課,再到排課工作台調整,檢查後發布。
+              課表會把已發布的課表複製成一份草稿「{{ crossYear ? `${copySource?.academic_year}學年度` : '' }}第{{ copySource?.term }}學期課表」。
+              先到「配課管理」改好新學期有變動的課,再到排課工作台調整,檢查後發布。
             </template>
+            <template v-if="crossYear">班級的導師、學生人數照抄,記得到「班級」更新。</template>
             請假、代課、調課等紀錄不會複製。
           </n-text>
         </template>

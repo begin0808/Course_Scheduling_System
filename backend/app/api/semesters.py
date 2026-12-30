@@ -172,7 +172,7 @@ def copy_to_new_semester(
         # 配課掛在班級、科目、教師上;年級進位後班級已不是同一批,配課沒有意義
         if body.grade_promotion:
             raise HTTPException(
-                status.HTTP_400_BAD_REQUEST, "班級年級進位時不能複製配課(換學年要重新配課)"
+                status.HTTP_400_BAD_REQUEST, "班級年級進位時不能複製配課;要複製配課請關掉年級進位"
             )
         if not (body.classes and body.subjects and body.teachers):
             raise HTTPException(

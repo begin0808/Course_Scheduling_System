@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="排課與調代課系統 v1.9.16 的完整功能清單:基礎資料、配課、手動與自動排課、發布查詢、調代課、匯出、系統管理與部署,以及目前的限制與規劃中的功能。">
+<meta name="description" content="排課與調代課系統 v1.9.17 的完整功能清單:基礎資料、配課、手動與自動排課、發布查詢、調代課、匯出、系統管理與部署,以及目前的限制與規劃中的功能。">
 <title>功能總覽 · 排課與調代課系統</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>📋</text></svg>">
 <style>
@@ -90,7 +90,7 @@
 <header>
   <div class="eyebrow">FEATURE OVERVIEW</div>
   <h1>排課與調代課系統 · 功能總覽</h1>
-  <p class="lead">目前最新版 <b>v1.9.16</b>(2026-12-28)已經具備的全部功能,依「一個學期的工作流程」整理。每項功能的操作步驟請見<a href="index.html">教學組長操作手冊</a>;各版變更細節見 <a href="https://github.com/begin0808/Course_Scheduling_System/blob/main/CHANGELOG.md">CHANGELOG</a>。遇到問題或有建議,歡迎<a href="#feedback">加入 LINE 社群、寫信或到 GitHub Issues 回報</a>。</p>
+  <p class="lead">目前最新版 <b>v1.9.17</b>(2026-12-30)已經具備的全部功能,依「一個學期的工作流程」整理。每項功能的操作步驟請見<a href="index.html">教學組長操作手冊</a>;各版變更細節見 <a href="https://github.com/begin0808/Course_Scheduling_System/blob/main/CHANGELOG.md">CHANGELOG</a>。遇到問題或有建議,歡迎<a href="#feedback">加入 LINE 社群、寫信或到 GitHub Issues 回報</a>。</p>
   <div class="meta">
     <span class="chip">單校自架 · 資料不出校</span>
     <span class="chip">開源免費(AGPL-3.0)</span>
@@ -154,7 +154,7 @@
   <tr><td>場地</td><td>名稱、類型(一般/專科/實習工場/戶外)、容量、適用科目。</td><td class="ver">v1.0</td></tr>
   <tr><td>Excel 批次匯入</td><td>科目、教師、班級、配課四種範本;錯誤會指出第幾列哪一欄。教師匯入可選「既有教師改為更新資料」,只覆蓋有填的欄位。</td><td class="ver">v1.0 / v1.2.8</td></tr>
   <tr><td>匯入已排好的課表</td><td>學期中才導入的學校,把原本的課表整理成一節一列(班級、星期、節次、科目、教師,場地選填)匯入:建立一份鎖定的草稿,配課自動產生(已有的沿用);跑班、分組與老師撞堂的節次略過並列出來,再到工作台補排。</td><td class="ver">v1.9.12</td></tr>
-  <tr><td>開新學期複製精靈</td><td>從既有學期複製教師/班級/科目/場地/節次表,班級年級自動 +1,畢業年級提示移除;兩學期資料互不影響。第 1 學期複製到同學年第 2 學期時(年級不進位),可以連配課(含跑班群組、單雙週組、連堂)與已發布的課表一起帶過去,課表複製成草稿再調整(v1.9.4)。</td><td class="ver">v1.0 / v1.9.4</td></tr>
+  <tr><td>開新學期複製精靈</td><td>從既有學期複製教師/班級/科目/場地/節次表,班級年級自動 +1,畢業年級提示移除;兩學期資料互不影響。第 1 學期複製到同學年第 2 學期時(年級不進位),可以連配課(含跑班群組、單雙週組、連堂)與已發布的課表一起帶過去,課表複製成草稿再調整(v1.9.4);換學年時把年級進位關掉,也可以連配課與課表一起複製(v1.9.17)。</td><td class="ver">v1.0 / v1.9.17</td></tr>
 </table></div>
 
 <h2 id="assign"><span class="no">03</span>配課</h2>
@@ -297,7 +297,7 @@
   <div class="card"><b>HTTPS</b><span>設定網域即自動申請憑證(Caddy);未設定時為校內 HTTP。</span></div>
   <div class="card"><b>資料不出校</b><span>單校自架,不連任何雲端服務;唯一的對外連線是每天一次的版本查詢,可關閉。</span></div>
 </div>
-<div class="note good">每一版發布前都經過:後端 896 項、前端 119 項、端對端 70 項自動測試(對真實 Docker 全棧),合併與標籤兩輪 CI,以及用正式映像在全新環境的實測。</div>
+<div class="note good">每一版發布前都經過:後端 988 項、前端 146 項、端對端 80 項自動測試(對真實 Docker 全棧),合併與標籤兩輪 CI,以及用正式映像在全新環境的實測。</div>
 
 <h2 id="limits"><span class="no">14</span>目前的限制</h2>
 <p class="intro">已知、尚未處理的部分。多數有變通做法(見手冊 FAQ)。</p>
@@ -361,6 +361,7 @@
   <tr><td>v1.4.12</td><td class="ver">2026-11-06</td><td>調課可以從較早的週開始找(提早請假先補課);換不了的節次寫出原因;代導半天改以「次」計</td></tr>
   <tr><td>v1.4.13</td><td class="ver">2026-11-09</td><td>修正:跑班群組在班級課表(與匯出)只顯示其中一位老師</td></tr>
   <tr><td>v1.4.14</td><td class="ver">2026-11-10</td><td>全校教師週總表:老師為欄、日期 × 節次為列,標出這週的調代課(列印與 Excel,可一次 1~4 週)</td></tr>
+  <tr><td>v1.9.17</td><td class="ver">2026-12-30</td><td>換學年也可以連配課、跑班群組和課表一起複製(年級不進位時)</td></tr>
   <tr><td>v1.9.16</td><td class="ver">2026-12-28</td><td>維護版:為公共程式平臺複檢整理程式(功能與畫面不變)</td></tr>
   <tr><td>v1.9.15</td><td class="ver">2026-12-28</td><td>教師、班級、科目、場地可以調整順序(甲乙丙照常用順序排),節次表名稱自己填、可以改名</td></tr>
   <tr><td>v1.9.14</td><td class="ver">2026-12-25</td><td>假單調代課總表:一張假單一張 A4,列出每一節的處置、接手老師、補課日期節次與代課計費方式</td></tr>
