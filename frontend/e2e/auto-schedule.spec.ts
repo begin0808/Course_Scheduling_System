@@ -127,9 +127,28 @@ test('自動排課:資料未通過前置檢查時擋下,並列出待修正項目
 
   // v1.7.8:來源草稿有已排但沒鎖的課 → 提醒可能被移走,可一鍵鎖定
   await expect(page.getByTestId('as-unlocked')).toContainText('1 格已排但沒鎖定')
+  // 鎖定前就送出、鎖定後才回來的草稿清單,不能蓋掉鎖定結果(v1.9.21,CI 上偶發失敗過)
+  let fetched = () => {}
+  let release = () => {}
+  const isFetched = new Promise<void>((r) => { fetched = r })
+  const released = new Promise<void>((r) => { release = r })
+  await page.route((url) => url.pathname === '/api/timetables', async (route) => {
+    const response = await route.fetch()
+    fetched()
+    await released
+    await route.fulfill({ response })
+  }, { times: 1 })
+  await selectSemester(page, YEAR)
+  await isFetched
   await page.getByTestId('as-lock-all').click()
+  await expect(page.getByText('已排的課都鎖定了')).toBeVisible()
+  const late = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/timetables')
+  release()
+  await late
   await expect(page.getByTestId('as-unlocked')).toHaveCount(0)
   await expect(page.getByTestId('as-source')).toContainText('鎖定 1')
+  await page.waitForTimeout(500) // 晚到的回應處理完,畫面仍要是鎖定後的狀態
+  await expect(page.getByTestId('as-unlocked')).toHaveCount(0)
 
   await expect(page.getByTestId('pf-issue').first()).toContainText('超過可排節次')
   await page.getByTestId('as-start').click()

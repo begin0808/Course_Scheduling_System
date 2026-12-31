@@ -104,10 +104,9 @@ async function onLockSource() {
   if (!s) return
   locking.value = true
   try {
-    const tt = await lockEntries(s.id, true)
-    s.locked_count = tt.entries.filter((e) => e.locked).length
-    s.entry_count = tt.entries.length
+    await lockEntries(s.id, true)
     message.success(`「${s.name}」已排的課都鎖定了`)
+    await reload() // 重新讀取,同時讓鎖定前送出、還沒回來的清單作廢(v1.9.21)
   } catch (err) {
     message.error((err as ApiError).detail || '鎖定失敗')
   } finally {
@@ -176,16 +175,22 @@ function stopPolling() {
 }
 onUnmounted(stopPolling)
 
+// 只採用最後一次讀取的結果:切換學期、鎖定都會重新讀取,先送出的可能比較晚回來,
+// 用了就會把畫面蓋回舊的狀態(鎖定後又顯示「沒鎖定」,v1.9.21)
+let latestLoad = 0
 async function reload() {
   if (!sid.value) return
+  const mine = ++latestLoad
   const all = await listTimetables(sid.value)
+  if (mine !== latestLoad) return
   // 新學期還沒有任何課表:「開始排課」照樣按得下去,按了才建「草稿A」當起點(v1.4.8 起是
   // 打開這頁就建,v1.8.4 改成按了才建,只是切過來看看不會多一份草稿)
   noTimetables.value = all.length === 0
   drafts.value = all.filter((t) => t.status === 'draft')
   // 排完重新載入時保留剛才選的來源草稿(v1.8.4:以前一律跳回第一份)
   sourceId.value = keepSelection(drafts.value, sourceId.value)
-  check.value = await preflight(sid.value)
+  const result = await preflight(sid.value)
+  if (mine === latestLoad) check.value = result
 }
 
 function startPolling() {
