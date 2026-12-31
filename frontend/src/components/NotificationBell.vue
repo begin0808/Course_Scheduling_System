@@ -13,8 +13,12 @@ const message = useMessage()
 const POLL_MS = 20000 // 站內通知輪詢;鈴鐺不需即時,20 秒足矣
 
 const sid = ref<number | null>(null)
+const homeSid = ref<number | null>(null) // 預設看的學期;關上鈴鐺就回到這裡
 const items = ref<Notification[]>([])
 const unread = ref(0)
+// 其他學期的未讀(v1.9.20):鈴鐺一次看一個學期,別的學期有代課通知時老師會看不到
+const others = ref<{ semester_id: number; label: string; unread: number }[]>([])
+const badge = computed(() => others.value.reduce((n, o) => n + o.unread, unread.value))
 let timer: ReturnType<typeof setInterval> | null = null
 
 const canManage = computed(() =>
@@ -23,15 +27,18 @@ const canManage = computed(() =>
 async function resolveSemester() {
   // 教師看已發布課表的學期;管理者看全部學期。取最近一個。
   const list = canManage.value ? await listSemesters() : await publishedSemesters()
-  sid.value = list.length ? defaultSemester(list).id : null
+  homeSid.value = sid.value = list.length ? defaultSemester(list).id : null
 }
 
 async function refresh() {
-  if (sid.value === null) return
+  const target = sid.value
+  if (target === null) return
   try {
-    const data = await myNotifications(sid.value)
+    const data = await myNotifications(target)
+    if (sid.value !== target) return // 等待時已切換學期,丟掉舊的結果
     items.value = data.items
     unread.value = data.unread
+    others.value = data.others ?? []
   } catch {
     // 靜默:鈴鐺不該打斷使用者
   }
@@ -47,7 +54,14 @@ onUnmounted(() => {
 })
 
 async function onOpen(show: boolean) {
-  if (show) await refresh()
+  if (!show && sid.value === homeSid.value) return
+  if (!show) sid.value = homeSid.value
+  await refresh()
+}
+
+async function view(semesterId: number | null) {
+  sid.value = semesterId
+  await refresh()
 }
 
 async function onAcknowledge(n: Notification) {
@@ -74,12 +88,25 @@ const TYPE_TAG: Record<string, string> = {
 <template>
   <n-popover trigger="click" placement="bottom-end" @update:show="onOpen">
     <template #trigger>
-      <n-badge :value="unread" :max="99" data-testid="notif-badge">
+      <n-badge :value="badge" :max="99" data-testid="notif-badge">
         <n-button quaternary circle data-testid="notif-bell">🔔</n-button>
       </n-badge>
     </template>
 
     <div style="width: min(360px, 80vw)">
+      <n-space v-if="others.length || sid !== homeSid" vertical size="small" style="margin-bottom: 8px">
+        <n-button
+          v-if="sid !== homeSid" size="small" data-testid="notif-home" @click="view(homeSid)"
+        >
+          回到目前學期的通知
+        </n-button>
+        <n-button
+          v-for="o in others.filter((x) => x.semester_id !== homeSid)" :key="o.semester_id"
+          size="small" type="warning" secondary data-testid="notif-other" @click="view(o.semester_id)"
+        >
+          {{ o.label }}有 {{ o.unread }} 則未讀,點這裡看
+        </n-button>
+      </n-space>
       <n-empty v-if="!items.length" description="沒有通知" style="padding: 24px 0" />
       <n-scrollbar v-else style="max-height: 60vh">
         <n-space vertical size="small" style="padding-right: 8px">

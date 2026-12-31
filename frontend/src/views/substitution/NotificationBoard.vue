@@ -53,6 +53,11 @@ function ackTag(e: BoardEntry): { type: string; label: string } {
   if (e.read_at) return { type: 'info', label: '已讀未確認' }
   return { type: 'warning', label: '未讀' }
 }
+
+// 收得到 Email、但登入不了系統的老師,通知會一直停在「未讀」(v1.9.20)
+const ACCOUNT_NOTE: Record<string, string> = { none: '沒有綁定帳號', disabled: '帳號已停用' }
+const accountNote = (e: BoardEntry): string =>
+  (!e.acknowledged_at && e.account && ACCOUNT_NOTE[e.account]) || ''
 </script>
 
 <template>
@@ -68,6 +73,11 @@ function ackTag(e: BoardEntry): { type: string; label: string } {
       </n-checkbox>
     </n-space>
 
+    <n-text depth="3">
+      老師要登入系統,在右上角鈴鐺看過才算已讀,按「確認收到」才算已確認;只看 Email 不會改變狀態。
+      沒有綁定帳號的老師,請到「基礎資料 → 教師」編輯,綁定或建立帳號。
+    </n-text>
+
     <n-empty v-if="!entries.length" description="沒有符合條件的通知" />
     <table v-else class="data-table" data-testid="board-table">
       <thead>
@@ -79,7 +89,12 @@ function ackTag(e: BoardEntry): { type: string; label: string } {
           <td>{{ TYPE_LABEL[e.type] ?? e.type }}</td>
           <td>{{ e.title }}</td>
           <td>
-            <n-tag size="small" :type="ackTag(e).type as never">{{ ackTag(e).label }}</n-tag>
+            <n-space size="small">
+              <n-tag size="small" :type="ackTag(e).type as never">{{ ackTag(e).label }}</n-tag>
+              <n-tag v-if="accountNote(e)" size="small" type="error" data-testid="board-account">
+                {{ accountNote(e) }}
+              </n-tag>
+            </n-space>
           </td>
           <td>
             <n-button

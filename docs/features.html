@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="排課與調代課系統 v1.9.19 的完整功能清單:基礎資料、配課、手動與自動排課、發布查詢、調代課、匯出、系統管理與部署,以及目前的限制與規劃中的功能。">
+<meta name="description" content="排課與調代課系統 v1.9.20 的完整功能清單:基礎資料、配課、手動與自動排課、發布查詢、調代課、匯出、系統管理與部署,以及目前的限制與規劃中的功能。">
 <title>功能總覽 · 排課與調代課系統</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>📋</text></svg>">
 <style>
@@ -90,7 +90,7 @@
 <header>
   <div class="eyebrow">FEATURE OVERVIEW</div>
   <h1>排課與調代課系統 · 功能總覽</h1>
-  <p class="lead">目前最新版 <b>v1.9.19</b>(2026-12-30)已經具備的全部功能,依「一個學期的工作流程」整理。每項功能的操作步驟請見<a href="index.html">教學組長操作手冊</a>;各版變更細節見 <a href="https://github.com/begin0808/Course_Scheduling_System/blob/main/CHANGELOG.md">CHANGELOG</a>。遇到問題或有建議,歡迎<a href="#feedback">加入 LINE 社群、寫信或到 GitHub Issues 回報</a>。</p>
+  <p class="lead">目前最新版 <b>v1.9.20</b>(2026-12-31)已經具備的全部功能,依「一個學期的工作流程」整理。每項功能的操作步驟請見<a href="index.html">教學組長操作手冊</a>;各版變更細節見 <a href="https://github.com/begin0808/Course_Scheduling_System/blob/main/CHANGELOG.md">CHANGELOG</a>。遇到問題或有建議,歡迎<a href="#feedback">加入 LINE 社群、寫信或到 GitHub Issues 回報</a>。</p>
   <div class="meta">
     <span class="chip">單校自架 · 資料不出校</span>
     <span class="chip">開源免費(AGPL-3.0)</span>
@@ -163,7 +163,7 @@
   <tr><th>功能</th><th>說明</th><th>版本</th></tr>
   <tr><td>基本配課</td><td>班級 × 科目 × 任課教師 × 每週節數。班級、科目、教師、跑班群組、單雙週組、場地的下拉選單都可打字搜尋。</td><td class="ver">v1.0 / v1.3.4</td></tr>
   <tr><td>連堂</td><td>設定連堂長度(2~4 節)與每週次數,例如實習 3 節連上每週 2 次;連堂不跨午休。</td><td class="ver">v1.0</td></tr>
-  <tr><td>場地需求</td><td>指定特定場地,或只指定場地類型由自動排課挑選。</td><td class="ver">v1.0</td></tr>
+  <tr><td>場地需求</td><td>指定特定場地,或只指定場地類型由自動排課挑選;在原班上課留空。填錯可依科目一次清除場地類型(v1.9.20)。</td><td class="ver">v1.0</td></tr>
   <tr><td>協同教學</td><td>同一筆配課多位教師(第一位為主教),所有教師同時被占用。</td><td class="ver">v1.0</td></tr>
   <tr><td>跑班群組</td><td>多個班級組成群組,群組內的多筆配課同一節一起上(多元選修、英數分組、社團)。成員班級須同一套節次表、各筆節數與連堂結構一致;同一位教師在群組內只能有一筆(v1.2.15 起會擋下)。</td><td class="ver">v1.0 / v1.2.15</td></tr>
   <tr><td>單雙週組</td><td>同一節單週、雙週輪流上兩門課(例:701 週一三四節單週生科、雙週資科;702 反過來)。一組一個班,單週、雙週各一筆,節數與連堂相同。學期第一週為單週、之後固定輪流;隔週的課鐘點算一半。</td><td class="ver">v1.3.0</td></tr>
@@ -233,8 +233,8 @@
   <tr><td>停課日</td><td>校慶補假、颱風假、戶外教學等:全校或指定年級、班級,整天或第幾節到第幾節。停課的課請假時不列入、整天停課不必代導、不能拿來調課補課;巡堂表、週課表、教師週總表、即時概況標「停課」。合班、跑班要每一個班都停課才算。事後才設的停課,已安排的調代課不自動改,儲存時列出來。</td><td class="ver">v1.4.19</td></tr>
   <tr><td>停課空出來的老師</td><td>每一筆停課可看哪些老師空出來:依節次(排監考、督課用)、依老師(每人幾節),導師另外標出、請假的劃掉,可匯出 Excel。停課那一節任課老師算空堂,代課推薦會列入(寫「原本的課停課」)。</td><td class="ver">v1.7.9</td></tr>
   <tr><td>上課日對調</td><td>學校活動時兩天的課整天、上午或下午對調(第五節換第五節),全校或指定年級、班級。存檔前可先檢查:老師同一節要上兩堂、換過來的課落在不可排時段、課沒地方上、那兩天已登記的調代課。請假、代課推薦、調課、巡堂表、週課表、教師週總表、即時概況都照換過的課。</td><td class="ver">v1.7.10</td></tr>
-  <tr><td>通知與確認</td><td>站內鈴鐺通知(含未讀數),設定 SMTP 時同步寄 Email;老師一鍵「確認收到」;調課雙方都收到通知,撤回也會通知。</td><td class="ver">v1.0</td></tr>
-  <tr><td>通知確認看板</td><td>每一筆的確認狀態,對未確認者一鍵再次提醒。</td><td class="ver">v1.0</td></tr>
+  <tr><td>通知與確認</td><td>站內鈴鐺通知(含未讀數,其他學期有未讀也會提示,v1.9.20),設定 SMTP 時同步寄 Email;老師一鍵「確認收到」;調課雙方都收到通知,撤回也會通知。</td><td class="ver">v1.0</td></tr>
+  <tr><td>通知確認看板</td><td>每一筆的確認狀態,對未確認者一鍵再次提醒;標出沒有綁定帳號或帳號停用的老師(v1.9.20)。</td><td class="ver">v1.0</td></tr>
 </table></div>
 
 <h2 id="print"><span class="no">08</span>看板、紀錄與各式通知單</h2>
@@ -297,7 +297,7 @@
   <div class="card"><b>HTTPS</b><span>設定網域即自動申請憑證(Caddy);未設定時為校內 HTTP。</span></div>
   <div class="card"><b>資料不出校</b><span>單校自架,不連任何雲端服務;唯一的對外連線是每天一次的版本查詢,可關閉。</span></div>
 </div>
-<div class="note good">每一版發布前都經過:後端 1006 項、前端 146 項、端對端 80 項自動測試(對真實 Docker 全棧),合併與標籤兩輪 CI,以及用正式映像在全新環境的實測。</div>
+<div class="note good">每一版發布前都經過:後端 1019 項、前端 148 項、端對端 82 項自動測試(對真實 Docker 全棧),合併與標籤兩輪 CI,以及用正式映像在全新環境的實測。</div>
 
 <h2 id="limits"><span class="no">14</span>目前的限制</h2>
 <p class="intro">已知、尚未處理的部分。多數有變通做法(見手冊 FAQ)。</p>
@@ -330,6 +330,7 @@
 <h2 id="history"><span class="no">16</span>版本沿革</h2>
 <div class="tbl"><table>
   <tr><th>版本</th><th>日期</th><th>重點</th></tr>
+  <tr><td>v1.9.20</td><td class="ver">2026-12-31</td><td>配課可一次清除場地類型;再次提醒確認後原通知一起更新,看板標出沒有帳號的老師</td></tr>
   <tr><td>v1.9.19</td><td class="ver">2026-12-30</td><td>通知信的寄件人分成名稱和 Email 兩欄,收件人看得到處室名稱</td></tr>
   <tr><td>v1.9.18</td><td class="ver">2026-12-30</td><td>維護版:配合公共程式平臺檢測調整程式寫法(功能與畫面不變)</td></tr>
   <tr><td>v1.9.17</td><td class="ver">2026-12-30</td><td>換學年也可以連配課、跑班群組和課表一起複製(年級不進位時)</td></tr>

@@ -16,6 +16,7 @@ export interface Notification {
 export interface NotificationList {
   items: Notification[]
   unread: number
+  others: { semester_id: number; label: string; unread: number }[] // 其他學期的未讀(v1.9.20)
 }
 
 export interface BoardEntry {
@@ -24,6 +25,7 @@ export interface BoardEntry {
   title: string
   teacher_id: number | null
   teacher_name: string
+  account: 'ok' | 'none' | 'disabled' | null // 沒有帳號、停用的老師看不到站內通知(v1.9.20)
   created_at: string
   read_at: string | null
   acknowledged_at: string | null

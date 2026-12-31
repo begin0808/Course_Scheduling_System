@@ -21,6 +21,8 @@ import { listClassUnits, listRooms, listSubjects, listTeachers, ROOM_TYPE_LABELS
 import type { ClassUnit, Room, Subject, Teacher } from '@/api/basedata'
 import { listSemesters, defaultSemester } from '@/api/semesters'
 import type { SemesterListItem } from '@/api/semesters'
+import ClearRoomTypeModal from './ClearRoomTypeModal.vue'
+import { picksRoom, roomText } from './roomNeed'
 
 const message = useMessage()
 
@@ -278,6 +280,10 @@ async function removeAssignment(a: Assignment) {
   await reloadAll(sid.value!)
 }
 
+// ── 批次清除場地類型(v1.9.20)──
+const clearRoomShow = ref(false)
+const hasRoomType = computed(() => assignments.value.some(picksRoom))
+
 // ── 跑班群組 modal ──
 const groupShow = ref(false)
 const groupForm = ref<{ name: string; class_ids: number[] }>({ name: '', class_ids: [] })
@@ -368,6 +374,9 @@ function blockLabel(a: Assignment): string {
             科目要對到國教署的選單,請先到「基礎資料 → 科目」確認「人資網對應」;<br>
             檔案第二頁「請確認」會列出要自己補的地方。
           </n-tooltip>
+          <n-button v-if="hasRoomType" data-testid="clear-room-open" @click="clearRoomShow = true">
+            清除場地類型
+          </n-button>
         </n-space>
 
         <n-card title="配課清單" size="small">
@@ -392,7 +401,7 @@ function blockLabel(a: Assignment): string {
                 </td>
                 <td>{{ a.periods_per_week }}</td>
                 <td>{{ blockLabel(a) }}</td>
-                <td>{{ a.required_room_type ? ROOM_TYPE_LABELS[a.required_room_type] : '—' }}</td>
+                <td>{{ roomText(a, rooms) }}</td>
                 <td>
                   <n-space>
                     <n-button size="tiny" @click="openEdit(a)">編輯</n-button>
@@ -644,6 +653,9 @@ function blockLabel(a: Assignment): string {
 
         <n-divider style="margin: 4px 0" />
         <n-text>場地需求(選填)</n-text>
+        <n-text depth="3" style="font-size: 12px">
+          在原班上課請留空。選了場地類型,自動排課會從該類型的場地挑一間;要固定在某一間,請選「指定場地」。
+        </n-text>
         <n-space>
           <n-select v-model:value="form.required_room_type" :options="roomTypeOptions" clearable placeholder="場地類型" style="flex: 1" />
           <n-select v-model:value="form.room_id" :options="roomOptions" clearable filterable placeholder="指定場地" style="flex: 1" />
@@ -653,6 +665,11 @@ function blockLabel(a: Assignment): string {
         <n-button type="primary" data-testid="a-save" @click="save">儲存</n-button>
       </n-space>
     </n-modal>
+
+    <clear-room-type-modal
+      v-if="sid" v-model:show="clearRoomShow" :semester-id="sid" :assignments="assignments"
+      @done="reloadAll(sid)"
+    />
 
     <!-- 單雙週組 modal -->
     <n-modal v-model:show="altShow" preset="card" title="新增單雙週組" style="max-width: 460px">
