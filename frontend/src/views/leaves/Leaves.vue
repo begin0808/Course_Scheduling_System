@@ -1,18 +1,23 @@
 <script setup lang="ts">
 import {
-  NAlert, NButton, NCard, NDatePicker, NEmpty, NInput, NModal, NPopconfirm, NSelect, NSpace,
+  NAlert, NButton, NCard, NDatePicker, NEmpty, NInput, NModal, NPopconfirm, NRadio,
+  NRadioGroup, NSelect, NSpace,
   NSwitch, NTag, NText, NTimePicker, useMessage,
 } from 'naive-ui'
 import { computed, onMounted, ref } from 'vue'
 import type { ApiError } from '@/api/client'
 import { listTeachers } from '@/api/basedata'
-import { cancelLeave, createLeave, listLeaveTypes, listLeaves, updateLeave } from '@/api/leaves'
+import {
+  cancelLeave, createLeave, getOwnSubstitute, listLeaveTypes, listLeaves,
+  listOwnSubstituteTeachers, updateLeave,
+} from '@/api/leaves'
 import type { AffectedPeriod, LeaveRequest } from '@/api/leaves'
 import { listSemesters, defaultSemester } from '@/api/semesters'
 import type { SemesterPick } from '@/api/semesters'
 import { publishedSemesters } from '@/api/timetables'
 import { useAuthStore } from '@/stores/auth'
-import { coverHint, skippedText } from './leaveText'
+import { coverHint, proposedBusyText, proposedStatus, skippedText } from './leaveText'
+import OwnSubstituteSwitch from './OwnSubstituteSwitch.vue'
 
 const auth = useAuthStore()
 const message = useMessage()
@@ -20,6 +25,43 @@ const message = useMessage()
 // 組長/主任可代登、可看全校;教師只登記自己的假、只看自己的假單
 const canManage = computed(() =>
   auth.hasRole('admin') || auth.hasRole('scheduler') || auth.hasRole('director'))
+
+// 自己找好的代課老師(v1.9.21):學校開放了才出現。none = 由教學組安排;
+// listed = 教師名單裡的人(含外聘);other = 不在名單,填姓名
+const canSwitchOwn = computed(() => auth.hasRole('admin') || auth.hasRole('scheduler'))
+const ownEnabled = ref(false)
+const ownTeachers = ref<{ id: number; name: string }[]>([])
+const own = ref({
+  mode: 'none' as 'none' | 'listed' | 'other',
+  teacherId: null as number | null,
+  name: '',
+  note: '',
+})
+const ownTeacherOptions = computed(() =>
+  ownTeachers.value
+    .filter((t) => t.id !== form.value.teacherId)
+    .map((t) => ({ label: t.name, value: t.id })))
+const ownReady = computed(() =>
+  !ownEnabled.value || own.value.mode === 'none'
+  || (own.value.mode === 'listed' ? own.value.teacherId !== null : !!own.value.name.trim()))
+
+function resetOwn() {
+  own.value = { mode: 'none', teacherId: null, name: '', note: '' }
+}
+async function loadOwn() {
+  if (!sid.value) return
+  ownEnabled.value = (await getOwnSubstitute()).enabled
+  ownTeachers.value = ownEnabled.value ? await listOwnSubstituteTeachers(sid.value) : []
+}
+async function onOwnChange() {
+  resetOwn()
+  await loadOwn()
+}
+function ownBody() {
+  if (!ownEnabled.value || own.value.mode === 'none') return null
+  const { mode, teacherId, name, note } = own.value
+  return mode === 'listed' ? { teacher_id: teacherId, note } : { name, note }
+}
 
 const semesters = ref<SemesterPick[]>([])
 const sid = ref<number | null>(null)
@@ -75,7 +117,8 @@ async function reload() {
 
 async function onSemesterChange(id: number) {
   sid.value = id
-  await reload()
+  own.value.teacherId = null // 每學期的教師是分開的
+  await Promise.all([reload(), loadOwn()])
 }
 
 onMounted(async () => {
@@ -86,7 +129,7 @@ onMounted(async () => {
 
 const canSubmit = computed(() =>
   !!sid.value && !!form.value.leaveType && !!form.value.startDate && !!form.value.endDate
-  && (!canManage.value || !!form.value.teacherId))
+  && (!canManage.value || !!form.value.teacherId) && ownReady.value)
 
 async function onSubmit() {
   if (!sid.value || !canSubmit.value) return
@@ -100,6 +143,7 @@ async function onSubmit() {
       start_time: form.value.halfDay ? toTime(form.value.startTime) : null,
       end_time: form.value.halfDay ? toTime(form.value.endTime) : null,
       reason: form.value.reason,
+      proposed: ownBody(),
     })
     const covers = created.homeroom_covers.length
       ? `;導師班需代導 ${created.homeroom_covers.length} 天次,請到「調代課處理」安排`
@@ -111,10 +155,14 @@ async function onSubmit() {
         : skipped ? '已登記' : '已登記(這段期間沒有課)') + skipped + covers,
       { duration: skipped ? 8000 : 3000 },
     )
+    const busy = proposedBusyText(created.proposed_name, created.proposed_busy ?? [])
+    if (busy) message.warning(busy, { duration: 15000, closable: true })
     form.value.reason = ''
+    resetOwn()
     await reload()
   } catch (e) {
     message.error((e as ApiError).message || '登記失敗')
+    await loadOwn() // 組長可能剛好關閉了這項功能,讓畫面跟上
   } finally {
     saving.value = false
   }
@@ -205,6 +253,8 @@ function rangeText(l: LeaveRequest): string {
     <n-empty v-if="!sid" description="尚無可登記請假的學期" />
 
     <template v-else>
+      <own-substitute-switch v-if="canSwitchOwn" :enabled="ownEnabled" @change="onOwnChange" />
+
       <n-card :title="canManage ? '登記請假(可代教師登記)' : '登記我的請假'" size="small">
         <n-space vertical>
           <n-space align="center" :wrap="true">
@@ -245,6 +295,46 @@ function rangeText(l: LeaveRequest): string {
             :placeholder="form.leaveType === 'other' ? '事由(選「其他」時必填,例如:捐贈骨髓假)' : '事由(選填)'"
             data-testid="lv-reason"
           />
+
+          <div v-if="ownEnabled" data-testid="lv-own">
+            <n-space vertical size="small">
+              <n-space align="center">
+                <n-text id="lv-own-label">是否已找好代課老師</n-text>
+                <n-radio-group v-model:value="own.mode" aria-labelledby="lv-own-label">
+                  <n-space>
+                    <n-radio value="none" data-testid="lv-own-none">否,由教學組安排</n-radio>
+                    <n-radio value="listed" data-testid="lv-own-listed">
+                      是,在教師名單內(含外聘)
+                    </n-radio>
+                    <n-radio value="other" data-testid="lv-own-other">是,不在名單內</n-radio>
+                  </n-space>
+                </n-radio-group>
+              </n-space>
+              <template v-if="own.mode !== 'none'">
+                <n-space align="center">
+                  <n-select
+                    v-if="own.mode === 'listed'" v-model:value="own.teacherId"
+                    :options="ownTeacherOptions" filterable placeholder="選擇代課老師"
+                    style="width: 180px" data-testid="lv-own-teacher"
+                  />
+                  <n-input
+                    v-else v-model:value="own.name" maxlength="64" placeholder="代課老師姓名"
+                    style="width: 180px" data-testid="lv-own-name"
+                  />
+                  <n-input
+                    v-model:value="own.note" maxlength="200" style="width: 420px"
+                    placeholder="說明(選填),例如聯絡方式、哪幾節由誰代" data-testid="lv-own-note"
+                  />
+                </n-space>
+                <n-text type="warning" data-testid="lv-own-hint">
+                  這裡填的是人選,要等教學組確認、指派後才算安排好。
+                  <template v-if="own.mode === 'other'">
+                    不在名單內的老師,請另外把代課需要的文件交到教學組。
+                  </template>
+                </n-text>
+              </template>
+            </n-space>
+          </div>
           <n-text depth="3">
             受影響節次依「已發布課表」自動展開;週末與沒有課的日子不會列入。
           </n-text>
@@ -297,6 +387,13 @@ function rangeText(l: LeaveRequest): string {
 
         <n-space vertical size="small">
           <n-text v-if="l.reason" depth="3">事由:{{ l.reason }}</n-text>
+          <n-text v-if="l.proposed_name" data-testid="lv-proposed">
+            自己找好的代課老師:{{ l.proposed_name }}
+            <n-text :type="l.pending_count && l.status !== 'cancelled' ? 'warning' : 'default'">
+              ({{ proposedStatus(l) }})
+            </n-text>
+            <n-text v-if="l.proposed_note" depth="3"> · {{ l.proposed_note }}</n-text>
+          </n-text>
           <n-alert v-if="!l.affected_count" type="info" :bordered="false">
             這段期間沒有要處理的課(週末、課表尚未發布,或這些課已經在別筆調課、假單裡處理)
           </n-alert>

@@ -533,9 +533,13 @@ const batchDateOptions = computed(() => {
     })),
   ]
 })
-function openBatch(l: LeaveRequest) {
+// 老師請假時填的代課人選(v1.9.21):在職的教師才能直接指派,其餘先到基礎資料建檔
+function canAssignProposed(l: LeaveRequest): boolean {
+  return teachers.value.some((t) => t.id === l.proposed_teacher_id && t.is_active)
+}
+function openBatch(l: LeaveRequest, teacherId: number | null = null) {
   batchLeave.value = l
-  batchTeacher.value = null
+  batchTeacher.value = teacherId
   batchFunding.value = defaultFunding(l)
   batchDate.value = ''
   batchSkipped.value = []
@@ -895,6 +899,27 @@ function candidateTagType(c: Candidate): string {
             </n-space>
           </template>
           <n-space vertical size="small">
+            <n-text v-if="l.reason" depth="3" data-testid="sub-reason">事由:{{ l.reason }}</n-text>
+            <n-alert
+              v-if="l.proposed_name" :show-icon="false" :bordered="false"
+              :type="pendingOf(l).length ? 'warning' : 'default'" data-testid="sub-proposed"
+            >
+              <n-space align="center">
+                <n-text>{{ l.teacher_name }}自己找好的代課老師:<strong>{{ l.proposed_name }}</strong></n-text>
+                <n-text v-if="l.proposed_note" depth="3">說明:{{ l.proposed_note }}</n-text>
+                <template v-if="pendingOf(l).length">
+                  <n-button
+                    v-if="canAssignProposed(l)" size="small" type="primary"
+                    data-testid="sub-proposed-assign" @click="openBatch(l, l.proposed_teacher_id)"
+                  >
+                    指派{{ l.proposed_name }}代課
+                  </n-button>
+                  <n-text v-else depth="3" data-testid="sub-proposed-new">
+                    不在目前的教師名單:確認資格與文件後,先到「基礎資料 › 教師」新增(勾選外聘),再回來指派。
+                  </n-text>
+                </template>
+              </n-space>
+            </n-alert>
             <div v-for="p in l.affected_periods" :key="p.id" data-testid="sub-period">
               <n-space align="center" :wrap="false">
                 <n-tag size="small" :type="statusOf(p, STATUS).type as never" data-testid="sub-status">

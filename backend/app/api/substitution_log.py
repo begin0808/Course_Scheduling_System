@@ -18,19 +18,21 @@ from app.models.semester import Semester
 from app.models.user import Role, User
 from app.schemas.substitution_log import (
     DailyBoardOut,
+    FreeReportOut,
     LiveOverviewOut,
     LogEntryOut,
     PatrolSheetsOut,
     TeacherWeekSheetsOut,
 )
-from app.services import homeroom_covers as cover_service
 from app.services import (
+    free_teachers,
     live_overview,
     patrol_sheets,
     patrol_xlsx,
     teacher_week_sheets,
     teacher_week_xlsx,
 )
+from app.services import homeroom_covers as cover_service
 from app.services import settings as app_settings
 from app.services import substitution_log as log_service
 
@@ -92,6 +94,18 @@ def get_live_overview(
     if now.tzinfo is not None:
         now = now.astimezone(school_now().tzinfo).replace(tzinfo=None)
     return LiveOverviewOut.model_validate(asdict(live_overview.build(db, semester_id, now)))
+
+
+@router.get("/free-teachers", response_model=FreeReportOut)
+def get_free_teachers(
+    semester_id: int = Query(...),
+    on_date: date = Query(..., alias="date"),
+    db: Session = Depends(get_db),
+    _: User = Depends(viewer),
+):
+    """空堂查詢(v1.9.21):這一天每一節有哪些老師有空,沒空的寫明原因。不必先有假單。"""
+    semester = _get_semester(db, semester_id)
+    return FreeReportOut.model_validate(asdict(free_teachers.build(db, semester, on_date)))
 
 
 @router.get("/patrol-sheets", response_model=PatrolSheetsOut)

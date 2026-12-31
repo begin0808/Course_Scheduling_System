@@ -14,6 +14,7 @@ from app.core import clock
 from app.core.auth import get_active_user, require_roles
 from app.core.db import get_db
 from app.models.audit import AuditLog
+from app.models.basedata import Teacher
 from app.models.leave import (
     LEAVE_TYPE_CN,
     OTHER_NEEDS_REASON,
@@ -35,8 +36,11 @@ from app.schemas.leave import (
     LeaveRequestOut,
     LeaveSummaryOut,
     LeaveUpdateIn,
+    OwnSubstituteSetting,
+    ProposedBusyOut,
     SkippedPeriodOut,
     SwapRequestIn,
+    TeacherNameOut,
 )
 from app.services import leaves as leave_service
 from app.services import settings as app_settings
@@ -48,6 +52,7 @@ router = APIRouter(tags=["leaves"])
 MAX_LEAVE_ROWS = 1000
 
 registrar = require_roles(Role.scheduler, Role.director)  # 可代登/代銷
+scheduler_only = require_roles(Role.scheduler)
 
 
 def _is_registrar(user: User) -> bool:
@@ -112,6 +117,8 @@ def _serialize(leave: LeaveRequest) -> LeaveRequestOut:
         homeroom_covers=[cover_out(c) for c in leave.homeroom_covers],
         cover_pending_count=sum(
             1 for c in leave.homeroom_covers if c.status == AffectedStatus.pending.value),
+        proposed_teacher_id=leave.proposed_teacher_id,
+        proposed_name=leave.proposed_name, proposed_note=leave.proposed_note,
     )
 
 
@@ -149,6 +156,11 @@ def create_leave(
     if body.leave_type == LeaveType.other.value and not body.reason.strip():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, OTHER_NEEDS_REASON)
 
+    if body.proposed is not None and not app_settings.own_substitute_enabled(db):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "學校目前沒有開放填寫代課老師,請重新整理頁面再登記;代課由教學組安排")
+
     teacher = _resolve_target_teacher(db, semester_id, body.teacher_id, user)
     on_behalf = teacher.user_id != user.id
 
@@ -162,6 +174,10 @@ def create_leave(
             created_by_user_id=user.id, created_by_name=user.username,
             notify_teacher=on_behalf,
         )
+        if body.proposed is not None:
+            leave_service.propose_substitute(
+                db, leave, teacher_id=body.proposed.teacher_id,
+                name=body.proposed.name, note=body.proposed.note)
     except leave_service.LeaveError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
@@ -173,6 +189,7 @@ def create_leave(
             f" {LEAVE_TYPE_CN.get(leave.leave_type, '')},"
             f"受影響 {len(leave.affected_periods)} 節"
             + (f",代導 {len(leave.homeroom_covers)} 天次" if leave.homeroom_covers else "")
+            + (f",自找代課 {leave.proposed_name}" if leave.proposed_name else "")
         )[:500],
     ))
     db.commit()
@@ -180,7 +197,48 @@ def create_leave(
     out = _serialize(leave)
     out.skipped = [SkippedPeriodOut(date=s.day, period_name=s.period_name, taken_by=s.taken_by)
                    for s in skipped]
+    out.proposed_busy = [ProposedBusyOut(date=p.date, period_name=p.period_name)
+                         for p in leave_service.proposed_busy(db, leave)]
     return out
+
+
+# ── 老師自己找好的代課老師(v1.9.21):學校決定要不要開放,預設關閉 ──
+@router.get("/leave-settings/own-substitute", response_model=OwnSubstituteSetting)
+def get_own_substitute(db: Session = Depends(get_db), _: User = Depends(get_active_user)):
+    return OwnSubstituteSetting(enabled=app_settings.own_substitute_enabled(db))
+
+
+@router.put("/leave-settings/own-substitute", response_model=OwnSubstituteSetting)
+def put_own_substitute(
+    body: OwnSubstituteSetting, db: Session = Depends(get_db),
+    user: User = Depends(scheduler_only),
+):
+    """教學組長開放或關閉。關閉後已經填的人選仍留在假單上給教學組看。"""
+    app_settings.save_own_substitute(db, body.enabled)
+    db.add(AuditLog(
+        user_id=user.id, username=user.username, action="update_own_substitute",
+        target_type="app_setting", target_id=None,
+        detail=("開放" if body.enabled else "關閉") + "老師請假時填寫自己找好的代課老師",
+    ))
+    db.commit()
+    return OwnSubstituteSetting(enabled=app_settings.own_substitute_enabled(db))
+
+
+@router.get("/leave-settings/own-substitute/teachers", response_model=list[TeacherNameOut])
+def own_substitute_teachers(
+    semester_id: int = Query(...), db: Session = Depends(get_db),
+    user: User = Depends(get_active_user),
+):
+    """可以填的老師(含已建立的外聘老師)。只給姓名;沒開放時不提供。老師登記自己的假,不列自己。"""
+    if not app_settings.own_substitute_enabled(db):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "學校目前沒有開放填寫代課老師")
+    _get_semester(db, semester_id)
+    me = None if _is_registrar(user) else current_teacher(db, user, semester_id)
+    rows = db.scalars(
+        select(Teacher).where(Teacher.semester_id == semester_id, Teacher.is_active.is_(True))
+        .order_by(Teacher.sort_order, Teacher.name)
+    ).all()
+    return [t for t in rows if me is None or t.id != me.id]
 
 
 @router.get("/leaves", response_model=list[LeaveRequestOut])

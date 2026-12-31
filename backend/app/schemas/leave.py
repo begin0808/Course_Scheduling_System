@@ -55,6 +55,25 @@ class HomeroomCoverOut(BaseModel):
     handler_name: str | None = None
 
 
+class ProposedSubstituteIn(BaseModel):
+    """老師自己找好的代課老師(v1.9.21):名單內給 teacher_id,名單外填 name。"""
+
+    teacher_id: int | None = None
+    name: str = Field(default="", max_length=64)
+    note: str = Field(default="", max_length=200)
+
+
+class OwnSubstituteSetting(BaseModel):
+    """是否開放老師請假時填寫自己找好的代課老師(v1.9.21,預設關閉)。"""
+
+    enabled: bool
+
+
+class TeacherNameOut(BaseModel):
+    id: int
+    name: str
+
+
 class LeaveRequestIn(BaseModel):
     """時間為空 = 該端點整天。單日 + 起訖時間 = 半天假。"""
 
@@ -65,6 +84,7 @@ class LeaveRequestIn(BaseModel):
     end_date: date
     end_time: time | None = None
     reason: str = Field(default="", max_length=200)
+    proposed: ProposedSubstituteIn | None = None
 
 
 class LeaveUpdateIn(BaseModel):
@@ -83,6 +103,13 @@ class SkippedPeriodOut(BaseModel):
     date: date
     period_name: str
     taken_by: str
+
+
+class ProposedBusyOut(BaseModel):
+    """填的代課人選那一節不能來。只列哪一節、不寫原因(別的老師請假不該讓同事看到)。"""
+
+    date: date
+    period_name: str
 
 
 class DayPeriodOut(BaseModel):
@@ -129,6 +156,12 @@ class LeaveRequestOut(BaseModel):
     cover_pending_count: int = 0  # 還沒安排的代導(天次)
     # 只有登記時回傳:已經在別張假單或調課裡、這次沒列入的節次(v1.4.16)
     skipped: list[SkippedPeriodOut] = []
+    # 老師自己找好的代課老師(v1.9.21);沒填為空。只是建議,教學組指派後才算數
+    proposed_teacher_id: int | None = None
+    proposed_name: str = ""
+    proposed_note: str = ""
+    # 只有登記時回傳:填的人選不能代的節次,讓老師當場就知道要再確認
+    proposed_busy: list[ProposedBusyOut] = []
 
 
 class LeaveSummaryOut(BaseModel):

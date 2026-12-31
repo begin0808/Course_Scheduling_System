@@ -56,3 +56,20 @@ export function coverHint(l: Pick<LeaveRequest, 'status' | 'cover_pending_count'
   if (!l.cover_pending_count) return '都已處理'
   return '請到「調代課處理」安排代導老師'
 }
+
+/** 老師自己找好的代課老師(v1.9.21):一定要寫出「還沒確認」,免得老師以為填了就算數 */
+export function proposedStatus(l: Pick<LeaveRequest, 'status' | 'pending_count'>): string {
+  if (l.status === 'cancelled') return '已銷假'
+  return l.pending_count ? '尚待教學組確認' : '教學組已處理'
+}
+
+/** 填的人選有幾節不能代;沒有就回空字串 */
+export function proposedBusyText(
+  name: string, list: { date: string; period_name: string }[],
+): string {
+  if (!list.length) return ''
+  const days = new Map<string, string[]>()
+  for (const p of list) days.set(p.date, [...(days.get(p.date) ?? []), p.period_name])
+  const when = [...days].map(([d, names]) => `${md(d)} ${names.join('、')}`).join(';')
+  return `${name}在這幾節無法代課:${when}。假單已登記,請再找其他老師或告知教學組。`
+}

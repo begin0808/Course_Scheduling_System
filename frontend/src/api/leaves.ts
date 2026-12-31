@@ -1,6 +1,6 @@
 // 請假登記與受影響節次(M4-1)。
 
-import { apiGet, apiPost, request } from '@/api/client'
+import { apiGet, apiPost, apiPut, request } from '@/api/client'
 
 export interface AffectedPeriod {
   id: number
@@ -65,6 +65,17 @@ export interface LeaveRequest {
   cover_pending_count: number // 還沒安排的代導(天次)
   // 只有登記時回傳:已經在別張假單或調課裡、這次沒列入的節次(v1.4.16)
   skipped?: SkippedPeriod[]
+  // 老師自己找好的代課老師(v1.9.21,學校開放才有);只是人選,教學組指派後才算數
+  proposed_teacher_id: number | null // 不在教師名單的人為 null
+  proposed_name: string
+  proposed_note: string
+  proposed_busy?: { date: string; period_name: string }[] // 只有登記時回傳:這位不能代的節次
+}
+
+export interface ProposedSubstitute {
+  teacher_id?: number | null
+  name?: string
+  note?: string
 }
 
 export interface SkippedPeriod {
@@ -89,7 +100,18 @@ export interface NewLeave {
   end_date: string
   end_time?: string | null
   reason?: string
+  proposed?: ProposedSubstitute | null
 }
+
+// 是否開放老師填寫自己找好的代課老師(v1.9.21,預設關閉)
+export const getOwnSubstitute = (): Promise<{ enabled: boolean }> =>
+  apiGet('/leave-settings/own-substitute')
+export const setOwnSubstitute = (enabled: boolean): Promise<{ enabled: boolean }> =>
+  apiPut('/leave-settings/own-substitute', { enabled })
+export const listOwnSubstituteTeachers = (
+  semesterId: number,
+): Promise<{ id: number; name: string }[]> =>
+  apiGet(`/leave-settings/own-substitute/teachers?semester_id=${semesterId}`)
 
 export const listLeaveTypes = (): Promise<Record<string, string>> => apiGet('/leave-types')
 

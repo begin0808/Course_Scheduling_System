@@ -121,6 +121,12 @@ const routes = [
         component: () => import('@/views/substitution/DailyBoard.vue'),
       },
       {
+        // 空堂查詢(v1.9.21)
+        path: 'free-teachers',
+        name: 'free-teachers',
+        component: () => import('@/views/substitution/FreeTeachers.vue'),
+      },
+      {
         path: 'substitution-log',
         name: 'substitution-log',
         component: () => import('@/views/substitution/SubstitutionLog.vue'),

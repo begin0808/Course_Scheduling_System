@@ -182,5 +182,30 @@ export interface LiveOverview {
   sections: LiveSection[]
 }
 
+/** 空堂查詢(v1.9.21) */
+export interface FreeTeacher {
+  teacher_id: number
+  name: string
+  subjects: string[]
+  is_external: boolean
+  at_school: boolean // 當天有課,已經在校
+  note: string // 停課空出來的:「原本的課停課(…)」
+}
+export interface FreePeriod {
+  period_no: number
+  name: string
+  start: string | null
+  end: string | null
+  free: FreeTeacher[]
+  busy: { teacher_id: number; name: string; reason: string }[]
+}
+export interface FreeReport {
+  date: string
+  message: string // 查不出來的原因;有內容時 sections 為空
+  sections: { table_name: string; periods: FreePeriod[] }[]
+}
+export const getFreeTeachers = (semesterId: number, date: string): Promise<FreeReport> =>
+  apiGet(`/free-teachers?semester_id=${semesterId}&date=${date}`)
+
 export const getLiveOverview = (semesterId: number): Promise<LiveOverview> =>
   apiGet(`/live-overview?semester_id=${semesterId}`)
