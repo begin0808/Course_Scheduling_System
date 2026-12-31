@@ -165,3 +165,40 @@ class LiveOverviewOut(BaseModel):
     time: str
     message: str
     sections: list[LiveSectionOut]
+
+
+class FreeTeacherOut(BaseModel):
+    teacher_id: int
+    name: str
+    subjects: list[str]
+    is_external: bool
+    at_school: bool
+    note: str
+
+
+class BusyTeacherOut(BaseModel):
+    teacher_id: int
+    name: str
+    reason: str
+
+
+class FreePeriodOut(BaseModel):
+    period_no: int
+    name: str
+    start: _Time | None
+    end: _Time | None
+    free: list[FreeTeacherOut]
+    busy: list[BusyTeacherOut]
+
+
+class FreeSectionOut(BaseModel):
+    table_name: str
+    periods: list[FreePeriodOut]
+
+
+class FreeReportOut(BaseModel):
+    """空堂查詢(v1.9.21):某一天每一節有空的老師,沒空的附原因。"""
+
+    date: _Date
+    message: str
+    sections: list[FreeSectionOut]

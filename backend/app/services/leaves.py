@@ -347,6 +347,41 @@ def create(
     return leave, skipped
 
 
+def propose_substitute(
+    db: Session, leave: LeaveRequest, *, teacher_id: int | None, name: str, note: str,
+) -> None:
+    """記下老師自己找好的代課老師(v1.9.21)。只記錄:不指派、不通知,教學組確認後才指派。"""
+    if teacher_id is not None:
+        if teacher_id == leave.teacher_id:
+            raise LeaveError("代課老師不能是請假的老師自己")
+        teacher = find_teacher(db, leave.semester_id, teacher_id)
+        if teacher is None or not teacher.is_active:
+            raise LeaveError("找不到這位代課老師,請重新選擇")
+        name = teacher.name
+    name = name.strip()
+    if not name:
+        raise LeaveError("請選擇代課老師,或填寫代課老師的姓名")
+    leave.proposed_teacher_id = teacher_id
+    leave.proposed_name = name
+    leave.proposed_note = note.strip()
+    db.flush()
+
+
+def proposed_busy(db: Session, leave: LeaveRequest) -> list[AffectedPeriod]:
+    """填的人選不能代的節次(自己有課、請假、已代別班、設定不可排);不在名單的人無從判斷。"""
+    if leave.proposed_teacher_id is None:
+        return []
+    from app.services.availability import Availability
+
+    av = Availability(db, leave.semester_id)
+    return [
+        p for p in sorted(leave.affected_periods, key=lambda p: (p.date, p.period_no))
+        if av.conflict_for(
+            leave.proposed_teacher_id, p.date, av.slot_of(p),
+            time_rules=not clock.is_past_slot(p.date, p.end_time)) is not None
+    ]
+
+
 def day_periods(
     db: Session, semester: Semester, teacher_id: int, day: date
 ) -> list[AffectedPeriod]:

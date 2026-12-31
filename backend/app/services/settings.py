@@ -33,6 +33,9 @@ DEFAULT_PATROL_LEGEND = (
 )
 
 # SMTP 設定的 key
+# 開放老師請假時填寫自己找好的代課老師(v1.9.21)。沒開放的學校老師完全看不到這個功能
+LEAVE_OWN_SUBSTITUTE = "leave_own_substitute"
+
 SMTP_HOST = "smtp_host"
 SMTP_PORT = "smtp_port"
 SMTP_USER = "smtp_user"
@@ -111,6 +114,15 @@ def max_overtime(db: Session) -> int:
 
 def save_max_overtime(db: Session, value: int) -> None:
     set_value(db, MAX_OVERTIME, str(max(value, 0)))
+
+
+def own_substitute_enabled(db: Session) -> bool:
+    """是否開放老師填寫自己找好的代課老師;沒設定過就是關閉。"""
+    return get(db, LEAVE_OWN_SUBSTITUTE) == "1"
+
+
+def save_own_substitute(db: Session, enabled: bool) -> None:
+    set_value(db, LEAVE_OWN_SUBSTITUTE, "1" if enabled else "0")
 
 
 def is_sender_email(value: str) -> bool:

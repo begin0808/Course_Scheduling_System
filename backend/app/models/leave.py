@@ -136,6 +136,15 @@ class LeaveRequest(Base):
     reason: Mapped[str] = mapped_column(String(200), default="")
     status: Mapped[str] = mapped_column(String(20), default=LeaveStatus.registered.value)
 
+    # 老師自己找好的代課老師(v1.9.21,學校開放後才填得到)。只是建議:不指派、不通知,
+    # 教學組確認後照一般代課指派。不在教師名單的人只有姓名;教師被刪掉時姓名仍留著
+    proposed_teacher_id: Mapped[int | None] = mapped_column(
+        ForeignKey("teachers.id", ondelete="SET NULL",
+                   name="fk_leave_requests_proposed_teacher"), nullable=True
+    )
+    proposed_name: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    proposed_note: Mapped[str] = mapped_column(String(200), default="", server_default="")
+
     # 登記人(教師自登或組長代登);帳號刪除後仍保留姓名快照
     created_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
@@ -146,7 +155,7 @@ class LeaveRequest(Base):
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    teacher: Mapped[Teacher] = relationship(lazy="selectin")
+    teacher: Mapped[Teacher] = relationship(lazy="selectin", foreign_keys=[teacher_id])
     affected_periods: Mapped[list["AffectedPeriod"]] = relationship(
         back_populates="leave_request", cascade="all, delete-orphan", lazy="selectin",
     )

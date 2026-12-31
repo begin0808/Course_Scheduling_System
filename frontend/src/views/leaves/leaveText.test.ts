@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coverHint, skippedText } from './leaveText'
+import { coverHint, proposedBusyText, proposedStatus, skippedText } from './leaveText'
 
 describe('登記時沒列入的節次', () => {
   it('沒有就不寫', () => {
@@ -49,5 +49,22 @@ describe('代導那一行的說明', () => {
 
   it('都安排好了', () => {
     expect(coverHint({ status: 'registered', cover_pending_count: 0 })).toBe('都已處理')
+  })
+})
+
+describe('老師自己找好的代課老師', () => {
+  it('組長還沒處理完,要寫尚待確認', () => {
+    expect(proposedStatus({ status: 'registered', pending_count: 2 })).toBe('尚待教學組確認')
+    expect(proposedStatus({ status: 'registered', pending_count: 0 })).toBe('教學組已處理')
+    expect(proposedStatus({ status: 'cancelled', pending_count: 2 })).toBe('已銷假')
+  })
+
+  it('不能代的節次依日期寫在一起', () => {
+    expect(proposedBusyText('陳師', [])).toBe('')
+    expect(proposedBusyText('陳師', [
+      { date: '2027-01-06', period_name: '第一節' },
+      { date: '2027-01-06', period_name: '第二節' },
+      { date: '2027-01-08', period_name: '第五節' },
+    ])).toContain('1/6 第一節、第二節;1/8 第五節')
   })
 })
