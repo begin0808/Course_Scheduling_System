@@ -29,6 +29,8 @@ from app.schemas.assignment import (
     AssignmentIn,
     AssignmentOut,
     ClassLoad,
+    ClearRoomTypeIn,
+    ClearRoomTypeOut,
     GroupIn,
     OvertimeReportOut,
     SchedulingUnitOut,
@@ -327,6 +329,31 @@ def create_assignment(
     db.commit()
     db.refresh(assignment)
     return svc.serialize_assignment(assignment)
+
+
+@router.post("/assignments/clear-room-type", response_model=ClearRoomTypeOut)
+def clear_room_type(
+    body: ClearRoomTypeIn,
+    semester_id: int = Query(...),
+    db: Session = Depends(get_db),
+    _: object = Depends(editor),
+):
+    """清掉選到的配課的場地類型(v1.9.20):自動排課就不會再替它們挑教室。
+
+    只動場地類型,已指定的場地不變;已經排好的課表也不變,要重新自動排課才會更新。
+    """
+    _require_semester(db, semester_id)
+    items = db.scalars(
+        select(CourseAssignment).where(
+            CourseAssignment.semester_id == semester_id,
+            CourseAssignment.id.in_(body.assignment_ids),
+            CourseAssignment.required_room_type.is_not(None),
+        )
+    ).all()
+    for a in items:
+        a.required_room_type = None
+    db.commit()
+    return ClearRoomTypeOut(cleared=len(items))
 
 
 @router.get("/assignments/{assignment_id}", response_model=AssignmentOut)

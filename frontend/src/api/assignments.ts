@@ -96,6 +96,10 @@ export const createAssignment = (semesterId: number, body: AssignmentPayload) =>
 export const updateAssignment = (id: number, body: AssignmentPayload) =>
   request<Assignment>('PATCH', `/assignments/${id}`, body)
 export const deleteAssignment = (id: number) => request<void>('DELETE', `/assignments/${id}`)
+/** 批次清除場地類型(v1.9.20):只清類型,指定場地不變 */
+export const clearRoomType = (semesterId: number, assignmentIds: number[]) =>
+  apiPost<{ cleared: number }>(`/assignments/clear-room-type?semester_id=${semesterId}`,
+    { assignment_ids: assignmentIds })
 
 // ── 統計 ──
 export const teacherLoad = (semesterId: number) =>

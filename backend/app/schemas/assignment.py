@@ -37,6 +37,16 @@ class SchedulingUnitOut(BaseModel):
     classes: list[ClassBrief] = []
 
 
+class ClearRoomTypeIn(BaseModel):
+    """批次清除場地類型(v1.9.20)。"""
+
+    assignment_ids: list[int] = Field(min_length=1, max_length=5000)
+
+
+class ClearRoomTypeOut(BaseModel):
+    cleared: int
+
+
 # ── 配課教師 / 連堂 ───────────────────
 class AssignmentTeacherIn(BaseModel):
     teacher_id: int

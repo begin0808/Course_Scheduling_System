@@ -87,13 +87,14 @@ async function seedAssignment(page: Page, sid: number, chenId: number) {
 // ── 驗收①②:教師端鈴鐺確認(手機) + 組長看板再次提醒 ──
 // 這些測試共用 e2e_teacher 帳號並發布課表;留下的學期會蓋掉別的測試的「最近學期」
 // 預設,故一律以 afterEach 兜底清理(即使測試中途失敗也刪掉)。
-const YEARS = [142, 143]
+const YEARS = [142, 143, 144]
 
 test.describe('通知系統', () => {
   test.afterEach(async ({ page }) => {
     await page.request.post('/api/auth/logout')
     await login(page)
     for (const y of YEARS) await deleteSemesterByYearTerm(page, y, 1)
+    await deleteSemesterByYearTerm(page, 144, 2)
   })
 
   test('組長指派代課後,教師手機收到通知並確認;組長看板可再次提醒', async ({ page }) => {
@@ -120,8 +121,61 @@ test.describe('通知系統', () => {
     await expect(row).toContainText('未讀')
     await row.getByTestId('board-remind').click()
     await expect(page.getByText('已再次提醒 陳老師')).toBeVisible()
+    // 沒有帳號的王師,看板直接標出來(v1.9.20)
+    await expect(page.getByTestId('board-row').filter({ hasText: '王師' }).first()
+      .getByTestId('board-account')).toHaveText('沒有綁定帳號')
     await page.screenshot({ path: `${SHOTS}/notif-1-board.png` })
+
+    // 老師只確認「再次提醒」那一則,原本那則也要跟著變成已確認(v1.9.20)
+    await page.request.post('/api/auth/logout')
+    await login(page, TEACHER_USER, TEACHER_PASS)
+    await page.getByTestId('notif-bell').click()
+    const reminder = page.getByTestId('notif-item').filter({ hasText: '再次提醒' })
+    await reminder.getByTestId('notif-ack').click()
+    await expect(page.getByTestId('notif-item').filter({ hasText: '已確認收到' })).toHaveCount(2)
+
+    await page.request.post('/api/auth/logout')
+    await login(page)
+    const board = await get(page, `/api/notifications?semester_id=${sem.id}`)
+    const mine = board.filter((n: { teacher_name: string }) => n.teacher_name === '陳老師')
+    expect(mine).toHaveLength(2)
+    expect(mine.every((n: { acknowledged_at: string | null }) => n.acknowledged_at)).toBe(true)
     await deleteSemesterByYearTerm(page, YEAR, 1)
+    await page.request.post('/api/auth/logout')
+  })
+
+  test('通知在另一個學期時,鈴鐺會提示並可切換過去看(v1.9.20)', async ({ page }) => {
+    test.setTimeout(180_000)
+    const YEAR = 144
+    await login(page)
+    await page.request.patch('/api/wizard/state', { data: { completed: true } })
+    // 上次中斷留下的學期也會算進鈴鐺的「其他學期」,先清掉
+    for (const y of YEARS) await deleteSemesterByYearTerm(page, y, 1)
+    const ids: number[] = []
+    for (const term of [1, 2]) {
+      await deleteSemesterByYearTerm(page, YEAR, term)
+      const sem = await post(page, '/api/semesters', {
+        academic_year: YEAR, term, template_key: 'junior_high',
+        start_date: SEM_START, end_date: SEM_END,
+      })
+      ids.push(sem.id)
+      await seedAssignment(page, sem.id, await bindTeacher(page, sem.id))
+    }
+    await ensureTeacherPassword(page)
+
+    await login(page, TEACHER_USER, TEACHER_PASS)
+    await expect(page.getByTestId('notif-badge')).toContainText('2') // 兩個學期各一則
+    await page.getByTestId('notif-bell').click()
+    await expect(page.getByTestId('notif-item')).toHaveCount(1)
+    const other = page.getByTestId('notif-other')
+    await expect(other).toContainText('有 1 則未讀')
+    await page.screenshot({ path: `${SHOTS}/notif-3-other-semester.png` })
+    await other.click()
+    await expect(page.getByTestId('notif-home')).toBeVisible()
+    await page.getByTestId('notif-item').getByTestId('notif-ack').click()
+    await expect(page.getByTestId('notif-item')).toContainText('已確認收到')
+    await page.getByTestId('notif-home').click()
+    await expect(page.getByTestId('notif-other')).toHaveCount(0)
     await page.request.post('/api/auth/logout')
   })
 

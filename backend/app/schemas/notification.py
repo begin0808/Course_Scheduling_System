@@ -18,9 +18,16 @@ class NotificationOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class OtherSemesterUnread(BaseModel):
+    semester_id: int
+    label: str
+    unread: int
+
+
 class NotificationListOut(BaseModel):
     items: list[NotificationOut] = []
     unread: int = 0
+    others: list[OtherSemesterUnread] = []  # 其他學期的未讀(v1.9.20)
 
 
 class UnreadCountOut(BaseModel):
@@ -34,6 +41,7 @@ class TeacherNotificationStatus(BaseModel):
     title: str
     teacher_id: int | None = None
     teacher_name: str
+    account: str | None = None  # ok / none(沒有綁定帳號)/ disabled(停用),v1.9.20
     created_at: datetime
     read_at: datetime | None = None
     acknowledged_at: datetime | None = None

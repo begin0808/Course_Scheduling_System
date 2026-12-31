@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core import clock
 from app.core.auth import get_active_user, require_roles
 from app.core.db import get_db
 from app.models.notification import Notification
@@ -11,6 +12,7 @@ from app.models.user import Role, User
 from app.schemas.notification import (
     NotificationListOut,
     NotificationOut,
+    OtherSemesterUnread,
     TeacherNotificationStatus,
     UnreadCountOut,
 )
@@ -30,13 +32,20 @@ def my_notifications(
     user: User = Depends(get_active_user),
 ):
     """本人的通知(最新在前)與未讀數。未綁定教師主檔者回空清單。"""
+    others = [
+        OtherSemesterUnread(semester_id=s.id, label=s.label, unread=n)
+        for s, n in notif_service.unread_in_other_semesters(
+            db, user.id, semester_id, clock.school_today()
+        )
+    ]
     me = current_teacher(db, user, semester_id)
     if me is None:
-        return NotificationListOut(items=[], unread=0)
+        return NotificationListOut(items=[], unread=0, others=others)
     items = notif_service.for_teacher(db, semester_id, me.id)
     return NotificationListOut(
         items=[NotificationOut.model_validate(n) for n in items],
         unread=sum(1 for n in items if n.read_at is None),
+        others=others,
     )
 
 
@@ -68,7 +77,7 @@ def mark_read(
     notification_id: int, db: Session = Depends(get_db), user: User = Depends(get_active_user)
 ):
     n = _get_own_notification(db, notification_id, user)
-    notif_service.mark_read(n)
+    notif_service.mark_read(db, n)
     db.commit()
     return NotificationOut.model_validate(n)
 
@@ -79,7 +88,7 @@ def acknowledge(
 ):
     """「確認收到」——通知層的已讀確認,不影響課務狀態(指派即生效)。"""
     n = _get_own_notification(db, notification_id, user)
-    notif_service.acknowledge(n)
+    notif_service.acknowledge(db, n)
     db.commit()
     return NotificationOut.model_validate(n)
 
@@ -97,16 +106,18 @@ def board(
     stmt = select(Notification).where(Notification.semester_id == semester_id)
     if teacher_id is not None:
         stmt = stmt.where(Notification.teacher_id == teacher_id)
+    rows = notif_service.board_statuses(db.scalars(stmt.order_by(Notification.id.desc())))
     if unacknowledged_only:
-        stmt = stmt.where(Notification.acknowledged_at.is_(None))
-    rows = db.scalars(stmt.order_by(Notification.id.desc())).all()
+        rows = [r for r in rows if r.acknowledged_at is None]
     return [
         TeacherNotificationStatus(
             id=n.id, type=n.type, title=n.title,
             teacher_id=n.teacher_id, teacher_name=n.teacher.name if n.teacher else "(已移除)",
-            created_at=n.created_at, read_at=n.read_at, acknowledged_at=n.acknowledged_at,
+            account=notif_service.account_status(n.teacher),
+            created_at=n.created_at, read_at=r.read_at, acknowledged_at=r.acknowledged_at,
         )
-        for n in rows
+        for r in rows
+        for n in (r.notification,)
     ]
 
 
@@ -126,7 +137,7 @@ def remind(
     resent = notif_service.notify(
         db, semester_id=original.semester_id, teacher_id=original.teacher_id,
         type=NotificationType(original.type),
-        title=f"【再次提醒】{original.title}", body=original.body, link=original.link,
+        title=notif_service.reminder_title(original.title), body=original.body, link=original.link,
     )
     db.commit()
     return NotificationOut.model_validate(resent)
