@@ -89,7 +89,7 @@ def _cell(klass: ClassUnit, lessons: list) -> LiveCell:
     )
 
 
-def _section(periods: list[Period], now: time) -> tuple[LiveSection, Period | None]:
+def section_at(periods: list[Period], now: time) -> tuple[LiveSection, Period | None]:
     """判斷這套節次表「現在」的狀態,回傳 (狀態, 要列出的那一節)。"""
     regular = [p for p in periods if p.type == PeriodType.regular.value]
     if not regular:
@@ -150,7 +150,7 @@ def build(db: Session, semester_id: int, now: datetime) -> LiveOverview:
         if not day.entries:
             section, period = LiveSection("", LiveState.no_class, "今天沒有課"), None
         else:
-            section, period = _section(periods, now.time())
+            section, period = section_at(periods, now.time())
         section.table_name = table.name if multi else ""
         if period is not None:
             section.period_name = period.name

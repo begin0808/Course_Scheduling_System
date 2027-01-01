@@ -3,10 +3,12 @@
 // 已套用當天的調代課;下課、早自習、午休時列下一節。每分鐘自動更新。
 import { NButton, NCard, NTag } from 'naive-ui'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { openPatrolPeriod } from '@/api/patrol'
 import { getLiveOverview, openPatrolSheets } from '@/api/substitutionLog'
 import type { LiveOverview, LiveSection } from '@/api/substitutionLog'
 
-const props = defineProps<{ semesterId: number }>()
+// canPatrol:學校開放手機巡堂、而且自己是巡堂人員(v1.9.22)
+const props = defineProps<{ semesterId: number; canPatrol?: boolean }>()
 
 const WEEKDAYS = ['週日', '週一', '週二', '週三', '週四', '週五', '週六']
 const REFRESH_MS = 60_000
@@ -39,6 +41,9 @@ function heading(s: LiveSection): string {
   const range = `${s.period_name}(${s.start}–${s.end})`
   return s.state === 'in_class' ? `上課中:${range}` : `${s.now_label}中,下一節是${range}`
 }
+
+// 有列出課的節次才能列印「這一節」(上學前、放學後沒有)
+const hasPeriod = computed(() => !!live.value?.sections.some((s) => s.cells.length))
 
 /** 有異動的格子標顏色:請假還沒安排最要緊 */
 function noteType(note: string): 'error' | 'warning' | 'info' {
@@ -85,6 +90,15 @@ function noteType(note: string): 'error' | 'warning' | 'info' {
     </section>
 
     <div v-if="!live.message" class="actions">
+      <router-link v-if="props.canPatrol" :to="{ name: 'patrol' }" data-testid="live-patrol">
+        <n-button size="small" type="primary" tag="span">開始巡堂</n-button>
+      </router-link>
+      <n-button
+        v-if="hasPeriod" size="small" data-testid="live-print"
+        @click="openPatrolPeriod(semesterId, live.date, live.time)"
+      >
+        列印這一節
+      </n-button>
       <n-button size="small" @click="openPatrolSheets(semesterId, live.date)">
         看今天整天的巡堂表
       </n-button>
@@ -118,5 +132,6 @@ function noteType(note: string): 'error' | 'warning' | 'info' {
 .room { color: #666; font-size: 12px; }
 .none { color: #666; font-size: 13px; }
 .tile :deep(.n-tag) { margin-top: 4px; }
-.actions { margin-top: 12px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.actions a { text-decoration: none; }
 </style>

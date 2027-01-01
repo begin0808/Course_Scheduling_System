@@ -37,6 +37,7 @@ from app.models.leave import (
 )
 from app.models.notification import Notification, NotificationType
 from app.models.overtime_slot import OvertimeSlot, OvertimeSlotLock
+from app.models.patrol import PatrolRecord, PatrolUser
 from app.models.period import Period, PeriodTable, PeriodType
 from app.models.semester import Semester, SemesterStatus
 from app.models.substitution import (
@@ -97,4 +98,6 @@ __all__ = [
     "DaySwap",
     "HomeroomWindow",
     "HomeroomSwap",
+    "PatrolRecord",
+    "PatrolUser",
 ]

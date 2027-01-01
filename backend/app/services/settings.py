@@ -32,6 +32,14 @@ DEFAULT_PATROL_LEGEND = (
     "三、註記事項部分請記錄巡堂時臨時狀況"
 )
 
+# 手機/平板巡堂(v1.9.22)。沒開放的學校,巡堂人員與老師完全看不到這個功能。
+# 選項一行一項;預設同紙本的記錄說明
+PATROL_MOBILE = "patrol_mobile"
+PATROL_TEACHING_OPTIONS = "patrol_teaching_options"
+PATROL_LEARNING_OPTIONS = "patrol_learning_options"
+DEFAULT_PATROL_TEACHING = ["融入媒體教學", "雙語教學", "正常教學"]
+DEFAULT_PATROL_LEARNING = ["態度積極", "秩序良好", "未能專心"]
+
 # SMTP 設定的 key
 # 開放老師請假時填寫自己找好的代課老師(v1.9.21)。沒開放的學校老師完全看不到這個功能
 LEAVE_OWN_SUBSTITUTE = "leave_own_substitute"
@@ -99,6 +107,26 @@ def patrol_legend(db: Session) -> str:
 
 def save_patrol_legend(db: Session, value: str) -> None:
     set_value(db, PATROL_LEGEND, value.strip())
+
+
+def patrol_mobile_enabled(db: Session) -> bool:
+    """是否開放用手機/平板巡堂;沒設定過就是關閉。"""
+    return get(db, PATROL_MOBILE) == "1"
+
+
+def save_patrol_mobile(db: Session, enabled: bool) -> None:
+    set_value(db, PATROL_MOBILE, "1" if enabled else "0")
+
+
+def patrol_options(db: Session) -> tuple[list[str], list[str]]:
+    """(授課情形, 學生學習)的選項;清空就恢復預設。"""
+    return (get(db, PATROL_TEACHING_OPTIONS).splitlines() or list(DEFAULT_PATROL_TEACHING),
+            get(db, PATROL_LEARNING_OPTIONS).splitlines() or list(DEFAULT_PATROL_LEARNING))
+
+
+def save_patrol_options(db: Session, teaching: list[str], learning: list[str]) -> None:
+    set_value(db, PATROL_TEACHING_OPTIONS, "\n".join(teaching))
+    set_value(db, PATROL_LEARNING_OPTIONS, "\n".join(learning))
 
 
 def max_overtime(db: Session) -> int:
