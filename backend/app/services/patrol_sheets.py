@@ -23,8 +23,9 @@ from dataclasses import dataclass, field
 from datetime import date, time, timedelta
 
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
+from app.models.assignment import CourseAssignment
 from app.models.basedata import ClassUnit
 from app.models.leave import AffectedPeriod, AffectedStatus, LeaveRequest, LeaveStatus
 from app.models.period import Period, PeriodTable, PeriodType
@@ -129,6 +130,7 @@ class _Lesson:
     original: str = ""      # 有異動時,課表上原本的老師(v1.4.15 課表查詢的週課表用)
     swap_with: str = ""     # 調課:「與 11/20 第三節對調」(v1.4.17 週課表用;三角調課寫另兩節)
     reason: str = ""        # 停課的說明「校慶補假」(v1.4.19 週課表用)
+    assignment_id: int = 0  # 大型跑班逐組巡堂時認得是哪一組(v1.9.22)
 
 
 def _days(date_from: date, date_to: date) -> Iterator[date]:
@@ -176,6 +178,9 @@ class Day:
                 select(ScheduleEntry).where(
                     ScheduleEntry.timetable_id == timetable_id,
                     ScheduleEntry.weekday.in_(weekdays))
+                # 整批讀排課單位;不先讀的話每門課各查一次,班級多的學校要上千次(v1.9.22)
+                .options(selectinload(ScheduleEntry.assignment)
+                         .selectinload(CourseAssignment.scheduling_unit))
             )
             if any(self.runs(e, p) for p in range(e.period_no, e.period_no + e.span))
         ]
@@ -264,6 +269,7 @@ class Day:
                 unit_id=unit.id, unit_name=unit.name, is_group=unit.unit_type == "group",
                 subject=subject, teacher=original, room=room.name if room else "",
                 note=_NOTE[SubstitutionType.cancel.value], reason=off.reason,
+                assignment_id=a.id,
             )
 
         def replace(absent_name: str, by: str) -> None:
@@ -300,7 +306,7 @@ class Day:
         return _Lesson(
             unit_id=unit.id, unit_name=unit.name, is_group=unit.unit_type == "group",
             subject=subject, teacher="、".join(names), room=room.name if room else "", note=note,
-            original=original if note else "", swap_with=swap_with,
+            original=original if note else "", swap_with=swap_with, assignment_id=a.id,
         )
 
     def lessons(self, class_id: int, period_no: int) -> list[_Lesson]:

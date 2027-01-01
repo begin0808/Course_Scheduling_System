@@ -42,6 +42,8 @@ describe('LiveOverviewCard', () => {
     expect(w.get('[data-testid="live-703"]').text()).toContain('請假待處理')
     expect(w.get('[data-testid="live-704"]').text()).toContain('沒有課')
     expect(w.text()).toContain('看今天整天的巡堂表')
+    expect(w.find('[data-testid="live-print"]').exists()).toBe(true)
+    expect(w.text()).not.toContain('開始巡堂') // 學校沒開放手機巡堂
   })
 
   it('下課中列下一節;兩套節次表分開列', async () => {
@@ -59,6 +61,7 @@ describe('LiveOverviewCard', () => {
     let w = await render({ ...base, sections: [
       section({ state: 'after_school', message: '今天的課已結束' })] })
     expect(w.get('[data-testid="live-message"]').text()).toBe('今天的課已結束')
+    expect(w.find('[data-testid="live-print"]').exists()).toBe(false)
     expect(w.find('[data-testid="live-period"]').exists()).toBe(false)
 
     w = await render({ ...base, message: '這個學期還沒有發布課表', sections: [] })

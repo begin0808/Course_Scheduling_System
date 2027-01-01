@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import LiveOverviewCard from '@/components/LiveOverviewCard.vue'
 import { listSemesters, defaultSemester } from '@/api/semesters'
 import type { SemesterListItem } from '@/api/semesters'
+import { usePatrolStore } from '@/stores/patrol'
 import { getDailyBoard } from '@/api/substitutionLog'
 import type { DailyBoard } from '@/api/substitutionLog'
 import { getSemesterSummary } from '@/api/wizard'
@@ -13,6 +14,7 @@ import type { SemesterSummary } from '@/api/wizard'
 const WEEKDAYS = ['週日', '週一', '週二', '週三', '週四', '週五', '週六']
 
 const router = useRouter()
+const patrol = usePatrolStore()
 const semester = ref<SemesterListItem | null>(null)
 const summary = ref<SemesterSummary | null>(null)
 const board = ref<DailyBoard | null>(null)
@@ -67,7 +69,9 @@ onMounted(async () => {
       </n-empty>
     </n-card>
 
-    <LiveOverviewCard v-if="semester" :semester-id="semester.id" />
+    <LiveOverviewCard
+      v-if="semester" :semester-id="semester.id" :can-patrol="patrol.access?.can_patrol"
+    />
 
     <n-card v-if="semester && board" data-testid="dash-today" :title="`今日調代課 · ${boardDateLabel}`">
       <n-space v-if="hasToday" vertical>

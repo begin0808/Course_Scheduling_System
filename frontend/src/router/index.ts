@@ -50,6 +50,24 @@ const routes = [
     component: () => import('@/views/substitution/PatrolPrint.vue'),
   },
   {
+    // 列印「這一節」(v1.9.22):一班一列的 A4 直式清單
+    path: '/patrol-period/print',
+    name: 'patrol-period-print',
+    component: () => import('@/views/patrol/PatrolPeriodPrint.vue'),
+  },
+  {
+    // 列印巡堂紀錄(v1.9.22)
+    path: '/patrol-records/print',
+    name: 'patrol-records-print',
+    component: () => import('@/views/patrol/PatrolRecordsPrint.vue'),
+  },
+  {
+    // 手機/平板巡堂(v1.9.22):不套側邊欄,整個寬度留給班級
+    path: '/patrol',
+    name: 'patrol',
+    component: () => import('@/views/patrol/PatrolRound.vue'),
+  },
+  {
     // 假單調代課總表列印頁(v1.9.14):一張假單一張 A4,不套側邊欄
     path: '/leave-summary/print',
     name: 'leave-summary-print',
@@ -127,6 +145,12 @@ const routes = [
         component: () => import('@/views/substitution/FreeTeachers.vue'),
       },
       {
+        // 巡堂紀錄查詢與設定(v1.9.22)
+        path: 'patrol-records',
+        name: 'patrol-records',
+        component: () => import('@/views/patrol/PatrolRecords.vue'),
+      },
+      {
         path: 'substitution-log',
         name: 'substitution-log',
         component: () => import('@/views/substitution/SubstitutionLog.vue'),
@@ -200,7 +224,11 @@ const AUTH_PAGES = new Set(['login', 'change-password'])
 // 全域守衛:管控登入、強制改密、首次登入引導至設定精靈
 // 純教師帳號可進入的頁面(請假是教師自己要做的事)
 // 國小導師調整課表(v1.9.0):不是國小導師的老師進去只會看到「還沒有開放」
-const TEACHER_PAGES = new Set(['timetable-query', 'leaves', 'substitution-stats', 'my-homeroom'])
+// 巡堂(v1.9.22):被指定的巡堂人員可能是一般教師帳號;沒被指定的人進去只會看到沒有開放
+const TEACHER_PAGES = new Set([
+  'timetable-query', 'leaves', 'substitution-stats', 'my-homeroom',
+  'patrol', 'patrol-records', 'patrol-records-print',
+])
 
 router.beforeEach(async (to) => {
   const auth = useAuthStore()

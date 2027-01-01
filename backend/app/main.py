@@ -23,6 +23,7 @@ from app.api import (
     leaves,
     notifications,
     overtime_slots,
+    patrol,
     semesters,
     solver,
     substitution_log,
@@ -116,6 +117,7 @@ app.include_router(day_swaps.router, prefix="/api")
 app.include_router(homeroom_swaps.router, prefix="/api")
 app.include_router(notifications.router, prefix="/api")
 app.include_router(overtime_slots.router, prefix="/api")
+app.include_router(patrol.router, prefix="/api")
 app.include_router(settings_api.router, prefix="/api")
 app.include_router(backups.router, prefix="/api")
 app.include_router(audit.router, prefix="/api")
